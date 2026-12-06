@@ -1,9 +1,13 @@
+import { randomUUID } from "node:crypto";
+
 import { NextResponse } from "next/server";
 import { desc } from "drizzle-orm";
 import { z } from "zod";
 
+import { logAgent } from "@/lib/agent-log";
 import { getDb, schema } from "@/lib/db";
 import { checkPrompt } from "@/lib/prompt";
+import { clientIp, consumeQuota } from "@/lib/quota";
 import { normalizeParams } from "@/lib/task-service";
 import { getWorkflow } from "@/lib/workflows";
 
@@ -32,6 +36,10 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const requestId = randomUUID();
+  const ip = clientIp(req);
+  const userAgent = req.headers.get("user-agent");
+
   const body = await req.json().catch(() => null);
   const parsed = CreateTaskSchema.safeParse(body);
   if (!parsed.success) {
@@ -51,6 +59,23 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "提示词包含违规内容，请修改后重试" }, { status: 400 });
   }
 
+  const quota = await consumeQuota(ip, "generation");
+  if (!quota.ok) {
+    await logAgent({
+      requestId,
+      ip,
+      userAgent,
+      endpoint: "/api/tasks",
+      input: prompt,
+      plan: { workflow_id: wf.id, params: parsed.data.params },
+      status: "rate_limited",
+    });
+    return NextResponse.json(
+      { error: `今日生成次数已用完（每天 ${quota.limit} 次）` },
+      { status: 429 },
+    );
+  }
+
   const params = normalizeParams(wf, parsed.data.params);
   const db = getDb();
   const [task] = await db
@@ -65,6 +90,16 @@ export async function POST(req: Request) {
       status: schema.tasks.status,
       createdAt: schema.tasks.createdAt,
     });
+
+  await logAgent({
+    requestId,
+    ip,
+    userAgent,
+    endpoint: "/api/tasks",
+    input: prompt,
+    plan: { workflow_id: wf.id, params },
+    status: "ok",
+  });
 
   return NextResponse.json(task, { status: 201 });
 }

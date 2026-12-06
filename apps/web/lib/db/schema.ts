@@ -2,10 +2,12 @@ import {
   bigint,
   bigserial,
   boolean,
+  date,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
@@ -76,3 +78,47 @@ export const agentRuns = pgTable("agent_runs", {
     .notNull()
     .defaultNow(),
 });
+
+/** 每 IP 每天的 Agent 使用量：kind = generation | chat */
+export const agentUsage = pgTable(
+  "agent_usage",
+  {
+    ip: text("ip").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    kind: text("kind").notNull(),
+    count: integer("count").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.ip, t.day, t.kind] })],
+);
+
+/** Agent 调用审计日志：IP、输入、工具调用、输出、耗时、用量 */
+export const agentApilog = pgTable(
+  "agent_apilog",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    requestId: text("request_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    ip: text("ip").notNull(),
+    userAgent: text("user_agent"),
+    endpoint: text("endpoint").notNull(),
+    input: text("input"),
+    model: text("model"),
+    toolCalls: jsonb("tool_calls").$type<unknown>(),
+    output: text("output"),
+    plan: jsonb("plan").$type<unknown>(),
+    status: text("status").notNull(),
+    error: text("error"),
+    latencyMs: integer("latency_ms"),
+    tokensIn: integer("tokens_in"),
+    tokensOut: integer("tokens_out"),
+    suspicious: boolean("suspicious").notNull().default(false),
+    systemPromptVersion: text("system_prompt_version"),
+  },
+  (t) => [
+    index("agent_apilog_created_idx").on(t.createdAt),
+    index("agent_apilog_ip_idx").on(t.ip),
+    index("agent_apilog_status_idx").on(t.status),
+  ],
+);

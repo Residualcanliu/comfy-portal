@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import AgentPanel from "@/components/AgentPanel";
+import AgentChat from "@/components/AgentChat";
 import Spinner from "@/components/Spinner";
 
 interface WorkflowSummary {
@@ -99,7 +99,7 @@ export default function Home() {
           </div>
         )}
 
-        <AgentPanel />
+        <AgentChat />
       </section>
 
       {/* 数据条 */}

@@ -58,6 +58,12 @@ export default function RootLayout({
           <p className="mt-2 text-xs">
             个人技术项目 · Cloudflare Access 保护 · 本地 GPU 出图
           </p>
+          <Link
+            href="/admin/logs"
+            className="mt-2 inline-block text-xs text-muted hover:text-fg"
+          >
+            Agent 日志
+          </Link>
         </footer>
       </body>
     </html>
