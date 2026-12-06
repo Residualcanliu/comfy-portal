@@ -4,6 +4,18 @@
 
 # ComfyPortal
 
+<p align="center">
+  <a href="https://github.com/Residualcanliu/comfy-portal/stargazers">
+    <img src="https://img.shields.io/github/stars/Residualcanliu/comfy-portal?style=flat-square" alt="GitHub stars" />
+  </a>
+  <a href="https://github.com/Residualcanliu/comfy-portal/network/members">
+    <img src="https://img.shields.io/github/forks/Residualcanliu/comfy-portal?style=flat-square" alt="GitHub forks" />
+  </a>
+  <img src="https://img.shields.io/github/last-commit/Residualcanliu/comfy-portal?style=flat-square" alt="Last commit" />
+  <img src="https://img.shields.io/badge/Next.js-15-black?style=flat-square" alt="Next.js 15" />
+  <img src="https://img.shields.io/badge/Python-3.x-3776AB?style=flat-square" alt="Python 3" />
+</p>
+
 语言：[English](README_EN.md)   
 网站：https://comfyportal.cc.cd/
 
