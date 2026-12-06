@@ -1,9 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, API_URL } from "@/lib/api";
+import { api } from "@/lib/api";
+import AgentPanel from "@/components/AgentPanel";
 import Spinner from "@/components/Spinner";
-import type { WorkflowSummary } from "@comfy-portal/shared";
+
+interface WorkflowSummary {
+  id: string;
+  name: string;
+  description: string;
+}
 
 interface GalleryItem {
   id: number;
@@ -24,19 +30,23 @@ interface Stats {
   avg_duration_seconds: number | null;
 }
 
+interface Status {
+  worker_online: boolean;
+  comfyui_online: boolean;
+  queue_length: number;
+  running_count: number;
+}
+
 export default function Home() {
   const [workflows, setWorkflows] = useState<WorkflowSummary[]>([]);
   const [gallery, setGallery] = useState<GalleryItem[]>([]);
-  const [queueLength, setQueueLength] = useState<number | null>(null);
-  const [gpuOnline, setGpuOnline] = useState<boolean | null>(null);
-  const [readonlyDemo, setReadonlyDemo] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
+  const [status, setStatus] = useState<Status | null>(null);
   const [workflowsLoading, setWorkflowsLoading] = useState(true);
   const [galleryLoading, setGalleryLoading] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
-    api<WorkflowSummary[]>("/api/workflows?official=1")
+    api<WorkflowSummary[]>("/api/workflows")
       .then(setWorkflows)
       .catch(console.error)
       .finally(() => setWorkflowsLoading(false));
@@ -44,96 +54,59 @@ export default function Home() {
       .then(setGallery)
       .catch(console.error)
       .finally(() => setGalleryLoading(false));
-    api<{ queue_length: number; gpu_online: boolean; readonly_demo: boolean }>("/api/status")
-      .then((s) => {
-        setQueueLength(s.queue_length);
-        setGpuOnline(s.gpu_online);
-        setReadonlyDemo(s.readonly_demo);
-      })
-      .catch(console.error);
-    api<Stats>("/api/stats")
-      .then(setStats)
-      .catch(console.error);
-    api<{ is_admin: boolean }>("/api/auth/me")
-      .then((m) => setIsAdmin(m.is_admin))
-      .catch(() => {});
+    api<Stats>("/api/stats").then(setStats).catch(console.error);
+    api<Status>("/api/status").then(setStatus).catch(console.error);
   }, []);
 
-  async function deleteArtifact(id: number) {
-    if (!confirm("确定删除这张作品吗？")) return;
-    try {
-      await api(`/api/gallery/${id}`, { method: "DELETE" });
-      setGallery((g) => g.filter((x) => x.id !== id));
-    } catch (e) {
-      alert((e as Error).message);
-    }
-  }
+  const hostLabel = !status
+    ? null
+    : status.worker_online
+      ? status.comfyui_online
+        ? "主机在线 · 可立即生成"
+        : "worker 在线 · ComfyUI 未就绪"
+      : "主机离线 · 任务会排队";
+
+  const hostCls = !status
+    ? ""
+    : status.worker_online && status.comfyui_online
+      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+      : "border-amber-500/30 bg-amber-500/10 text-amber-400";
+
+  const dotCls =
+    status?.worker_online && status.comfyui_online ? "bg-emerald-400" : "bg-amber-400";
 
   return (
     <div className="space-y-16">
-      {/* Hero */}
+      {/* Hero + Agent */}
       <section className="animate-fade-up py-10">
         <h1 className="text-4xl font-black leading-tight tracking-tight md:text-6xl">
-          用 AI 生成
+          用一句话
           <br />
           <span className="bg-gradient-to-r from-violet-500 via-purple-500 to-blue-500 bg-clip-text text-transparent">
-            你的下一张图
+            生成你的下一张图
           </span>
         </h1>
-        <p className="mt-4 text-lg font-semibold text-amber-400">
-          维修中，暂不开启功能
+        <p className="mt-4 max-w-xl text-lg text-muted">
+          描述画面 → DeepSeek 解析需求 → 本地 4090D 出图
         </p>
-        <p className="mt-3 max-w-xl text-lg text-muted">
-          选工作流 → 填提示词 → 几秒出图，实时看到进度
-        </p>
-        {readonlyDemo ? (
-          <>
-            <p className="mt-5 max-w-2xl rounded-xl border border-line bg-surface px-4 py-3 text-sm leading-relaxed text-muted">
-              本项目为个人技术研究与学习项目，仅用于展示系统架构与工程实践。
-              公开站点为只读演示，不提供生成式人工智能服务。
-            </p>
-            <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-sm text-muted">
-              <span className="h-2 w-2 rounded-full bg-zinc-400" />
-              <span>只读演示站 · 已关闭生成</span>
-            </div>
-          </>
-        ) : (
-          gpuOnline !== null && (
-            <div
-              className={`mt-5 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm ${
-                gpuOnline
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                  : "border-amber-500/30 bg-amber-500/10 text-amber-400"
-              }`}
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${gpuOnline ? "bg-emerald-400" : "bg-amber-400"}`}
-              />
-              <span>{gpuOnline ? "主机在线 · 可立即生成" : "主机离线 · 可提交，稍后生成"}</span>
-            </div>
-          )
+
+        {hostLabel && (
+          <div
+            className={`mt-5 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm ${hostCls}`}
+          >
+            <span className={`h-2 w-2 rounded-full ${dotCls}`} />
+            <span>{hostLabel}</span>
+          </div>
         )}
-        <div className="mt-8 flex gap-3">
-          <a
-            href="#workflows"
-            className="rounded-full bg-gradient-to-r from-violet-500 to-blue-500 px-6 py-3 font-semibold text-white transition hover:opacity-90"
-          >
-            {readonlyDemo ? "浏览工作流" : "开始生成"}
-          </a>
-          <a
-            href="#gallery"
-            className="rounded-full border border-line px-6 py-3 font-semibold transition hover:border-muted"
-          >
-            浏览画廊
-          </a>
-        </div>
+
+        <AgentPanel />
       </section>
 
       {/* 数据条 */}
       <section className="animate-fade-up grid grid-cols-3 gap-4 border-y border-line py-8">
         {[
           { n: workflows.length, label: "预置工作流" },
-          { n: queueLength ?? "—", label: "当前排队数" },
+          { n: status?.queue_length ?? "—", label: "当前排队数" },
           { n: gallery.length, label: "生成作品" },
         ].map((s) => (
           <div key={s.label} className="text-center">
@@ -143,10 +116,10 @@ export default function Home() {
         ))}
       </section>
 
-      {/* 工作流 */}
+      {/* 工作流（手动兜底） */}
       <section id="workflows" className="animate-fade-up scroll-mt-20">
         <h2 className="mb-5 text-sm font-semibold uppercase tracking-wider text-muted">
-          工作流 · 选一个开始
+          工作流 · 也可以手动调参
         </h2>
         {workflowsLoading ? (
           <div className="flex items-center gap-3 py-10 text-accent">
@@ -164,7 +137,7 @@ export default function Home() {
                 <div className="font-bold">{w.name}</div>
                 <div className="mt-1 text-xs text-muted">{w.description}</div>
                 <div className="mt-3 text-sm font-semibold text-accent opacity-0 transition group-hover:opacity-100">
-                  {readonlyDemo ? "查看参数 →" : "开始生成 →"}
+                  手动调参 →
                 </div>
               </a>
             ))}
@@ -218,19 +191,18 @@ export default function Home() {
         </div>
 
         <div className="mt-4 rounded-xl border border-line bg-surface p-5">
-          <h3 className="font-bold">控制面 / 计算面分离</h3>
+          <h3 className="font-bold">无服务器控制面 + 本地 GPU</h3>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            云端 VPS 只跑控制面，负责认证、排队、状态与推送；本地 GPU
-            节点通过 Tailscale 接入，只执行生成任务。GPU
-            关机时任务照常入队，开机后自动续跑。
+            Vercel 承载页面与 API Routes，Neon PostgreSQL 存任务，Cloudflare R2
+            存图片；本地 worker 轮询 Postgres 认领任务，主机关机时任务排队，开机后自动续跑。
           </p>
           <div className="mt-4 grid gap-3 text-sm md:grid-cols-5">
             {[
               "浏览器",
-              "Vercel 前端",
-              "FastAPI 控制面",
-              "Redis + RQ",
-              "本地 GPU + ComfyUI",
+              "Vercel",
+              "Neon Postgres",
+              "本地 worker",
+              "ComfyUI + R2",
             ].map((item, i) => (
               <div key={item} className="flex items-center gap-2">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet-500/15 text-xs font-bold text-violet-400">
@@ -245,16 +217,16 @@ export default function Home() {
         <div className="mt-4 grid gap-3 md:grid-cols-3">
           {[
             {
-              title: "异步队列 + SSE",
-              body: "任务经 Redis + RQ 排队，worker 把 ComfyUI 的采样进度发布到 Redis，API 通过 SSE 实时推给浏览器。",
+              title: "Postgres 任务队列",
+              body: "worker 用 FOR UPDATE SKIP LOCKED 认领任务，30 分钟租约；进程崩溃后租约过期自动回队，attempt 超限才失败。",
             },
             {
-              title: "三层故障恢复",
-              body: "30 秒心跳判定节点在线、last_activity 检测卡死任务、后台线程对账 RQ 注册表回收孤儿任务。",
+              title: "DeepSeek Agent",
+              body: "自然语言 → 结构化工作流参数，服务端校验、限幅、过违规词，展示预览卡片，确认后才入队。",
             },
             {
-              title: "零公网暴露的 GPU",
-              body: "ComfyUI 只监听本地回环，控制面与 GPU 通过 Tailscale 组网，内部接口再叠加 token 与源 IP 双闸门。",
+              title: "Cloudflare Access + R2",
+              body: "整站零信任访问，公开互联网无法进入；产物由 worker 直传 R2，出站免费。",
             },
           ].map((x) => (
             <div
@@ -272,16 +244,16 @@ export default function Home() {
             <h3 className="font-bold">技术栈</h3>
             <div className="mt-3 flex flex-wrap gap-2">
               {[
-                "FastAPI",
-                "PostgreSQL",
-                "Redis",
-                "RQ",
-                "SSE",
-                "Tailscale",
-                "Prometheus",
-                "Grafana",
                 "Next.js",
-                "Docker",
+                "Vercel",
+                "Neon",
+                "Drizzle",
+                "PostgreSQL",
+                "Cloudflare Access",
+                "Cloudflare R2",
+                "DeepSeek",
+                "ComfyUI",
+                "Python worker",
               ].map((t) => (
                 <span
                   key={t}
@@ -327,7 +299,7 @@ export default function Home() {
             <span className="text-sm text-muted">正在加载画廊…</span>
           </div>
         ) : gallery.length === 0 ? (
-          <p className="text-sm text-muted">暂无作品，去上面选个工作流生成第一张图吧</p>
+          <p className="text-sm text-muted">暂无作品，在上面描述一句想生成的画面吧</p>
         ) : (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {gallery.map((g) => (
@@ -336,13 +308,13 @@ export default function Home() {
                 className="group relative aspect-square overflow-hidden rounded-lg border border-line"
               >
                 <a
-                  href={`${API_URL}${g.url}`}
+                  href={g.url}
                   target="_blank"
                   rel="noreferrer"
                   className="block h-full w-full"
                 >
                   <img
-                    src={`${API_URL}${g.url}`}
+                    src={g.url}
                     alt={`作品 ${g.id}`}
                     className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                   />
@@ -352,14 +324,6 @@ export default function Home() {
                     </span>
                   </div>
                 </a>
-                {isAdmin && (
-                  <button
-                    onClick={() => deleteArtifact(g.id)}
-                    className="absolute right-2 top-2 rounded-full bg-red-500/80 px-2.5 py-1 text-xs text-white opacity-0 transition group-hover:opacity-100 hover:bg-red-600"
-                  >
-                    删除
-                  </button>
-                )}
               </div>
             ))}
           </div>
@@ -368,31 +332,14 @@ export default function Home() {
 
       {/* 结尾 CTA */}
       <section className="animate-fade-up rounded-2xl border border-line bg-surface p-10 text-center">
-        <h2 className="text-3xl font-black tracking-tight">
-          {readonlyDemo ? "这是一个只读演示站" : "准备好生成你的第一张图了吗？"}
-        </h2>
-        <p className="mt-2 text-muted">
-          {readonlyDemo
-            ? "生成能力因合规原因关闭，架构、源码与实测数据全部公开。"
-            : "免费注册，选个工作流，几秒出图"}
-        </p>
-        {readonlyDemo ? (
-          <a
-            href="https://github.com/Residualcanliu/comfy-portal"
-            target="_blank"
-            rel="noreferrer"
-            className="mt-6 inline-block rounded-full bg-gradient-to-r from-violet-500 to-blue-500 px-8 py-3 font-semibold text-white transition hover:opacity-90"
-          >
-            查看源码 ↗
-          </a>
-        ) : (
-          <a
-            href="#workflows"
-            className="mt-6 inline-block rounded-full bg-gradient-to-r from-violet-500 to-blue-500 px-8 py-3 font-semibold text-white transition hover:opacity-90"
-          >
-            开始生成
-          </a>
-        )}
+        <h2 className="text-3xl font-black tracking-tight">描述一句，剩下的交给它</h2>
+        <p className="mt-2 text-muted">DeepSeek 理解需求，本地 GPU 负责出图</p>
+        <a
+          href="#agent"
+          className="mt-6 inline-block rounded-full bg-gradient-to-r from-violet-500 to-blue-500 px-8 py-3 font-semibold text-white transition hover:opacity-90"
+        >
+          开始生成
+        </a>
       </section>
     </div>
   );

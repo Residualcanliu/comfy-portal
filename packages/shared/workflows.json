@@ -1,0 +1,485 @@
+[
+  {
+    "id": "sdxl",
+    "name": "SDXL 高清出图",
+    "description": "1024×1024 高清，画质均衡",
+    "prompt_api": {
+      "4": {
+        "class_type": "CheckpointLoaderSimple",
+        "inputs": {
+          "ckpt_name": "sd_xl_base_1.0_0.9vae.safetensors"
+        }
+      },
+      "6": {
+        "class_type": "CLIPTextEncode",
+        "inputs": {
+          "text": "a beautiful mountain landscape at sunset, highly detailed",
+          "clip": [
+            "4",
+            1
+          ]
+        }
+      },
+      "7": {
+        "class_type": "CLIPTextEncode",
+        "inputs": {
+          "text": "low quality, worst quality, blurry, watermark, text, logo, jpeg artifacts, deformed, bad anatomy, extra limbs, extra fingers, mutated hands, poorly drawn face, bad proportions",
+          "clip": [
+            "4",
+            1
+          ]
+        }
+      },
+      "5": {
+        "class_type": "EmptyLatentImage",
+        "inputs": {
+          "width": 1024,
+          "height": 1024,
+          "batch_size": 1
+        }
+      },
+      "3": {
+        "class_type": "KSampler",
+        "inputs": {
+          "seed": 42,
+          "steps": 35,
+          "cfg": 6.0,
+          "sampler_name": "dpmpp_2m",
+          "scheduler": "karras",
+          "denoise": 1.0,
+          "model": [
+            "4",
+            0
+          ],
+          "positive": [
+            "6",
+            0
+          ],
+          "negative": [
+            "7",
+            0
+          ],
+          "latent_image": [
+            "5",
+            0
+          ]
+        }
+      },
+      "8": {
+        "class_type": "VAEDecode",
+        "inputs": {
+          "samples": [
+            "3",
+            0
+          ],
+          "vae": [
+            "4",
+            2
+          ]
+        }
+      },
+      "9": {
+        "class_type": "SaveImage",
+        "inputs": {
+          "filename_prefix": "ComfyPortal",
+          "images": [
+            "8",
+            0
+          ]
+        }
+      }
+    },
+    "slots": [
+      {
+        "key": "prompt",
+        "node": "6",
+        "input": "text",
+        "type": "text",
+        "required": true,
+        "label": "Prompt"
+      },
+      {
+        "key": "negative_prompt",
+        "node": "7",
+        "input": "text",
+        "type": "text",
+        "default": "low quality, worst quality, blurry, watermark, text, logo, jpeg artifacts, deformed, bad anatomy, extra limbs, extra fingers, mutated hands, poorly drawn face, bad proportions",
+        "label": "Negative"
+      },
+      {
+        "key": "steps",
+        "node": "3",
+        "input": "steps",
+        "type": "int",
+        "min": 1,
+        "max": 150,
+        "default": 35,
+        "label": "Steps"
+      },
+      {
+        "key": "cfg",
+        "node": "3",
+        "input": "cfg",
+        "type": "float",
+        "min": 0,
+        "max": 30,
+        "default": 6.0,
+        "label": "CFG"
+      },
+      {
+        "key": "seed",
+        "node": "3",
+        "input": "seed",
+        "type": "int",
+        "default": -1,
+        "label": "Seed(-1随机)"
+      },
+      {
+        "key": "width",
+        "node": "5",
+        "input": "width",
+        "type": "int",
+        "default": 1024,
+        "label": "Width"
+      },
+      {
+        "key": "height",
+        "node": "5",
+        "input": "height",
+        "type": "int",
+        "default": 1024,
+        "label": "Height"
+      }
+    ],
+    "model_refs": [
+      "sd_xl_base_1.0_0.9vae.safetensors"
+    ]
+  },
+  {
+    "id": "flux",
+    "name": "FLUX 顶级画质",
+    "description": "细节最丰富，画质最好",
+    "prompt_api": {
+      "4": {
+        "class_type": "CheckpointLoaderSimple",
+        "inputs": {
+          "ckpt_name": "flux1-dev-fp8.safetensors"
+        }
+      },
+      "6": {
+        "class_type": "CLIPTextEncode",
+        "inputs": {
+          "text": "a cute cat sitting on a windowsill, warm morning light, photorealistic",
+          "clip": [
+            "4",
+            1
+          ]
+        }
+      },
+      "7": {
+        "class_type": "CLIPTextEncode",
+        "inputs": {
+          "text": "low quality, worst quality, blurry, watermark, text, logo, jpeg artifacts, deformed, bad anatomy, extra limbs, extra fingers, mutated hands, poorly drawn face, bad proportions",
+          "clip": [
+            "4",
+            1
+          ]
+        }
+      },
+      "5": {
+        "class_type": "EmptyLatentImage",
+        "inputs": {
+          "width": 1024,
+          "height": 1024,
+          "batch_size": 1
+        }
+      },
+      "3": {
+        "class_type": "KSampler",
+        "inputs": {
+          "seed": 42,
+          "steps": 20,
+          "cfg": 3.5,
+          "sampler_name": "euler",
+          "scheduler": "simple",
+          "denoise": 1.0,
+          "model": [
+            "4",
+            0
+          ],
+          "positive": [
+            "6",
+            0
+          ],
+          "negative": [
+            "7",
+            0
+          ],
+          "latent_image": [
+            "5",
+            0
+          ]
+        }
+      },
+      "8": {
+        "class_type": "VAEDecode",
+        "inputs": {
+          "samples": [
+            "3",
+            0
+          ],
+          "vae": [
+            "4",
+            2
+          ]
+        }
+      },
+      "9": {
+        "class_type": "SaveImage",
+        "inputs": {
+          "filename_prefix": "ComfyPortal",
+          "images": [
+            "8",
+            0
+          ]
+        }
+      }
+    },
+    "slots": [
+      {
+        "key": "prompt",
+        "node": "6",
+        "input": "text",
+        "type": "text",
+        "required": true,
+        "label": "Prompt"
+      },
+      {
+        "key": "negative_prompt",
+        "node": "7",
+        "input": "text",
+        "type": "text",
+        "default": "low quality, worst quality, blurry, watermark, text, logo, jpeg artifacts, deformed, bad anatomy, extra limbs, extra fingers, mutated hands, poorly drawn face, bad proportions",
+        "label": "Negative"
+      },
+      {
+        "key": "steps",
+        "node": "3",
+        "input": "steps",
+        "type": "int",
+        "min": 1,
+        "max": 150,
+        "default": 30,
+        "label": "Steps"
+      },
+      {
+        "key": "cfg",
+        "node": "3",
+        "input": "cfg",
+        "type": "float",
+        "min": 0,
+        "max": 30,
+        "default": 3.5,
+        "label": "CFG"
+      },
+      {
+        "key": "seed",
+        "node": "3",
+        "input": "seed",
+        "type": "int",
+        "default": -1,
+        "label": "Seed(-1随机)"
+      },
+      {
+        "key": "width",
+        "node": "5",
+        "input": "width",
+        "type": "int",
+        "default": 1024,
+        "label": "Width"
+      },
+      {
+        "key": "height",
+        "node": "5",
+        "input": "height",
+        "type": "int",
+        "default": 1024,
+        "label": "Height"
+      }
+    ],
+    "model_refs": [
+      "flux1-dev-fp8.safetensors"
+    ]
+  },
+  {
+    "id": "sd15",
+    "name": "SD1.5 极速出图",
+    "description": "几秒一张，追求速度",
+    "prompt_api": {
+      "1": {
+        "class_type": "UnetLoaderGGUF",
+        "inputs": {
+          "unet_name": "v1-5-pruned_Q8_0.gguf"
+        }
+      },
+      "2": {
+        "class_type": "CLIPLoader",
+        "inputs": {
+          "clip_name": "clip_l.safetensors",
+          "type": "stable_diffusion"
+        }
+      },
+      "4": {
+        "class_type": "VAELoader",
+        "inputs": {
+          "vae_name": "vae-ft-mse-840000-ema-pruned.safetensors"
+        }
+      },
+      "6": {
+        "class_type": "CLIPTextEncode",
+        "inputs": {
+          "text": "a cozy cabin in the snowy woods at dusk",
+          "clip": [
+            "2",
+            0
+          ]
+        }
+      },
+      "7": {
+        "class_type": "CLIPTextEncode",
+        "inputs": {
+          "text": "low quality, worst quality, blurry, watermark, text, logo, jpeg artifacts, deformed, bad anatomy, extra limbs, extra fingers, mutated hands, poorly drawn face, bad proportions",
+          "clip": [
+            "2",
+            0
+          ]
+        }
+      },
+      "5": {
+        "class_type": "EmptyLatentImage",
+        "inputs": {
+          "width": 768,
+          "height": 768,
+          "batch_size": 1
+        }
+      },
+      "3": {
+        "class_type": "KSampler",
+        "inputs": {
+          "seed": 42,
+          "steps": 30,
+          "cfg": 7.0,
+          "sampler_name": "dpmpp_2m",
+          "scheduler": "karras",
+          "denoise": 1.0,
+          "model": [
+            "1",
+            0
+          ],
+          "positive": [
+            "6",
+            0
+          ],
+          "negative": [
+            "7",
+            0
+          ],
+          "latent_image": [
+            "5",
+            0
+          ]
+        }
+      },
+      "8": {
+        "class_type": "VAEDecode",
+        "inputs": {
+          "samples": [
+            "3",
+            0
+          ],
+          "vae": [
+            "4",
+            0
+          ]
+        }
+      },
+      "9": {
+        "class_type": "SaveImage",
+        "inputs": {
+          "filename_prefix": "ComfyPortal",
+          "images": [
+            "8",
+            0
+          ]
+        }
+      }
+    },
+    "slots": [
+      {
+        "key": "prompt",
+        "node": "6",
+        "input": "text",
+        "type": "text",
+        "required": true,
+        "label": "Prompt"
+      },
+      {
+        "key": "negative_prompt",
+        "node": "7",
+        "input": "text",
+        "type": "text",
+        "default": "low quality, worst quality, blurry, watermark, text, logo, jpeg artifacts, deformed, bad anatomy, extra limbs, extra fingers, mutated hands, poorly drawn face, bad proportions",
+        "label": "Negative"
+      },
+      {
+        "key": "steps",
+        "node": "3",
+        "input": "steps",
+        "type": "int",
+        "min": 1,
+        "max": 150,
+        "default": 30,
+        "label": "Steps"
+      },
+      {
+        "key": "cfg",
+        "node": "3",
+        "input": "cfg",
+        "type": "float",
+        "min": 0,
+        "max": 30,
+        "default": 7.0,
+        "label": "CFG"
+      },
+      {
+        "key": "seed",
+        "node": "3",
+        "input": "seed",
+        "type": "int",
+        "default": -1,
+        "label": "Seed(-1随机)"
+      },
+      {
+        "key": "width",
+        "node": "5",
+        "input": "width",
+        "type": "int",
+        "default": 768,
+        "label": "Width"
+      },
+      {
+        "key": "height",
+        "node": "5",
+        "input": "height",
+        "type": "int",
+        "default": 768,
+        "label": "Height"
+      }
+    ],
+    "model_refs": [
+      "v1-5-pruned_Q8_0.gguf",
+      "clip_l.safetensors",
+      "vae-ft-mse-840000-ema-pruned.safetensors"
+    ]
+  }
+]
