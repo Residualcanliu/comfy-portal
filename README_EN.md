@@ -5,98 +5,106 @@
 # ComfyPortal
 
 [中文](README.md)  
-web：https://comfyportal.cc.cd/  
-**ComfyPortal** is a self-hosted ComfyUI image generation portal that turns a local RTX 4090D into a multi-user web service. The control plane runs in the cloud 24/7 while the GPU stays local — open the page, pick a workflow, type a prompt, and images generate in a queue with live progress.
+web: https://comfyportal.cc.cd/
 
-> **Note**: This is a personal technical research and learning project, intended only to demonstrate system architecture and engineering practice. The public site is a read-only demo and does not provide generative AI services.
+**ComfyPortal** is a self-hosted ComfyUI image generation portal that puts a local RTX 4090D behind a web page. The control plane runs on Vercel, the task queue and state live in Neon, images go to Cloudflare R2, and the only machine at home runs ComfyUI. Open the page, describe the image in plain language, review the plan Map1e AI returns, and confirm to queue it. No VPS this time.
+
+> **Note**: Personal technical project. The public site is for showing work. Generation requires a one-time key issued by the admin; there is no sign-up and no public generation service.
 
 ![Home page](docs/landing.png)
 
 ## Features
 
-- **Three preset workflows**: SDXL, FLUX, and SD1.5. Each has three quality presets (Fast / Balanced / Fine) and 8 style presets (photorealistic, cyberpunk, ink wash, anime, cinematic, and more), so you get decent results without touching steps or CFG. They target different things: SD1.5 is fastest but rough, SDXL is the 1024² baseline, FLUX has the best quality.
-- **Multi-user with quotas**: JWT auth, each user gets a daily generation quota (default 20, configurable via `.env`). Hitting it shows "今日配额已用完" (daily quota exhausted).
-- **Live progress**: SSE pushes status through the whole run — "queued, N ahead" → progress bar → result. No blind waiting.
-- **Visible host status**: the home page shows whether the GPU is online. If the machine is off, people can still submit; jobs queue up and run once it's back.
-- **Gallery**: finished work is collected in one place.
-- **Monitoring**: Prometheus + Grafana cover VRAM, queue length, P95 generation time, and daily task count on one screen.
+- **Map1e AI**: the home page is the chat box. Describe the image in plain language; the agent calls DeepSeek to turn it into a workflow and parameters, then returns a plan card (workflow, prompt, steps, CFG, size). Nothing is queued until you press "Confirm". Three modes: generate / optimize / ask. Ask mode can call Baidu search when it needs current information. It only handles image and ComfyUI topics; code, articles, and translation requests are refused.
+- **Three preset workflows**: SDXL, FLUX, and SD1.5. SDXL is the 1024² quality baseline, FLUX has the most detail but is slower, SD1.5 is the fastest. All three run a 2× upscale pass: SDXL / FLUX output 2048², SD1.5 outputs 1536². The worker compresses to JPEG q92, long edge 2048 before uploading to R2.
+- **One-time keys**: the public site has no sign-up. To generate, create a key in the admin panel; it is valid for 30 minutes and can be used once. The user enters it in the chat box, and the task is only submitted after validation. Only the SHA-256 hash is stored. Two wrong keys from the same IP within 30 minutes lock that IP for 30 minutes; the admin can unlock it.
+- **Visible host status**: the home page shows whether the GPU is online. If the machine is off, tasks still queue and run when the worker comes back. In generate mode the UI says the host is offline and the task will queue.
+- **Gallery and live stats**: finished work is listed by time; the home page shows task count, success rate, artwork count, average duration, and a 14-day trend.
+- **Admin**: `/admin/logs` for agent calls and IP bans, `/admin/gallery` to upload or delete work, `/admin/keys` to create keys and unlock IPs. The admin area sits behind Cloudflare Access and only the configured email can enter.
 
-Generation page (params + live progress + result):
+A safety filter (nudity / violence / gore, etc.) is forcibly appended to the negative prompt and cannot be removed by the user.
 
-![Generation page](docs/create.png)
+## Security
 
-Monitoring dashboards:
-
-![Monitoring](docs/grafana.png)
-
-A safety filter (nudity / violence / gore, etc.) is forcibly appended to the negative prompt and can't be removed by the user.
+- The admin area is behind Cloudflare Access; `*.vercel.app` is rejected by the host allowlist so it cannot bypass Cloudflare.
+- The agent only handles image requests. Out-of-scope requests are rejected on the client and the server, and the system prompt enforces the same boundary.
+- Generation requires a one-time key. Only the hash is stored; keys never enter logs or the model context.
+- Daily quotas are counted per IP; Cloudflare WAF adds a burst limit. Every agent call is written to `agent_apilog` and visible in the admin panel.
 
 ## Architecture
 
-The control plane and the GPU are separated — the cloud part needs to stay online, the local GPU machine doesn't.
+The control plane and the GPU are separate: Vercel, Neon, and Cloudflare stay online; the local machine only runs ComfyUI.
 
 ```mermaid
 flowchart LR
-    U[Browser] -->|HTTPS| V[Vercel frontend<br/>Next.js]
-    V -->|API domain<br/>Cloudflare Tunnel| API[FastAPI control plane<br/>Alibaba Cloud VPS]
-    API --> PG[(PostgreSQL)]
-    API <--> R[(Redis)]
-    R -->|RQ queue| W[Local 4090D<br/>ComfyUI + Worker]
-    W -->|Progress SSE| R
-    R -->|Progress SSE| V
-    P[Prometheus] -.scrape.-> API
-    P -.scrape.-> W
-    P --> G[Grafana]
+    U[Browser] -->|HTTPS| CF[Cloudflare<br/>DNS / Access / WAF]
+    CF --> V[Vercel<br/>Next.js pages + API]
+    V -->|read / write| DB[(Neon PostgreSQL)]
+    V -->|chat / search| AI[DeepSeek + Baidu Search]
+    W[Local 4090D<br/>worker] -->|poll / claim / progress| DB
+    W -->|submit / progress| C[ComfyUI 8188]
+    W -->|upload| R[(Cloudflare R2)]
+    R -->|img custom domain| U
 ```
 
-Flow: the frontend submits → the control plane writes to the DB and enqueues → the local worker picks up the job → calls ComfyUI → the result is compressed and uploaded back to the VPS → the frontend follows the whole thing over SSE. The local machine and VPS talk over a Tailscale private network, so ComfyUI is never exposed to the public internet.
+Submit → Vercel writes the task → the local worker claims it with `SELECT ... FOR UPDATE SKIP LOCKED` → ComfyUI renders and upscales → the worker compresses and uploads to R2 → the frontend polls task status every 1.5 seconds. The worker only makes outbound connections; ComfyUI is not exposed to the public internet. Tasks carry a 30-minute lease, so a crashed worker does not strand them.
 
 ## Tech stack
 
 | Layer | What's used |
 |-------|-------------|
-| Frontend | Next.js 15 (App Router) + TypeScript + Tailwind v4, deployed on Vercel |
-| Control plane | FastAPI + SQLAlchemy 2.0 + PostgreSQL, in Docker on the VPS |
-| Queue / cache | Redis + RQ |
-| GPU node | RQ SimpleWorker (Windows can't fork, hence SimpleWorker) + ComfyUI API |
-| Auth | JWT + bcrypt |
-| Monitoring | Prometheus + Grafana + node_exporter |
-| Network / tunnel | Tailscale + Cloudflare Tunnel |
-| Contract | packages/shared: pydantic + TypeScript in lockstep, shared by both sides |
+| Frontend / control plane | Next.js 15 (App Router) + TypeScript + Tailwind v4, on Vercel |
+| Database | Neon PostgreSQL + Drizzle ORM (`@neondatabase/serverless`) |
+| Queue | PostgreSQL `FOR UPDATE SKIP LOCKED` + 30-minute lease; no Redis |
+| GPU node | Python worker + psycopg3 + ComfyUI API / WebSocket |
+| Agent | DeepSeek `deepseek-chat` + tool calling; Baidu AI Search |
+| Storage | Cloudflare R2, custom domain `img.comfyportal.cc.cd` |
+| Access control | Cloudflare Access (admin only) + WAF + one-time keys |
+| Deployment | Vercel + Neon + Cloudflare; `start-local.bat` runs ComfyUI + worker |
 
 ## Project structure
 
 ```
-apps/web       # Next.js frontend: pages, components, Tailwind theme
-apps/api       # FastAPI control plane: auth / tasks / workflows / gallery / SSE / metrics
-apps/worker    # RQ worker: ComfyUI client, retries, upload, heartbeat, VRAM sampling
-packages/shared# task state machine + SSE events + DTOs (py/ts, keep both in sync)
-deploy/        # docker-compose, Prometheus/Grafana configs, networking and migration docs
-scripts/       # workflow seeding, bench, loadtest, model download
-docs/          # screenshots and logo used by the README
+apps/web        # Next.js pages + Route Handlers + Drizzle
+apps/worker     # Python worker: Postgres queue, ComfyUI calls, R2 upload
+apps/api        # old FastAPI app, kept for reference, no longer deployed
+packages/shared # workflows.json + prompt-safety.json (shared by TS / Python)
+scripts/        # local start / stop / status, legacy migration
+deploy/         # old Docker / monitoring configs, kept for reference
+docs/           # README screenshots and logo
 ```
 
 ## Local development
 
 ```bash
-# Python side (separate venvs for api / worker)
-cd packages/shared/python && pip install -e .
-cd apps/api && pip install -e .[dev]
-cd apps/worker && pip install -e .[dev]
-
-# Web side
 npm install
 npm run dev:web
 ```
 
-Generation requires a local ComfyUI with models placed in its `models/` directories (checkpoints / unet / clip / vae).
+Start ComfyUI and the worker with the script:
+
+```bat
+scripts\local\start-local.bat
+```
+
+`apps/worker/.env` needs `DATABASE_URL`, `COMFYUI_URL`, and `R2_*`; `WORKER_ID` defaults to `local-4090`. ComfyUI listens on `127.0.0.1:8188`; models go into its `models/` directories:
+
+- SDXL: `sd_xl_base_1.0_0.9vae.safetensors`
+- FLUX: `flux1-dev-fp8.safetensors`
+- SD1.5: `v1-5-pruned_Q8_0.gguf` + `clip_l.safetensors` + `vae-ft-mse-840000-ema-pruned.safetensors`
+- Upscale: `4x-UltraSharp.pth`
 
 ## Deployment
 
-`deploy/docker-compose.yml` on the VPS brings up api / redis / postgres / cloudflared; the monitoring stack (prometheus / grafana / node_exporter) is pulled up separately with `--profile monitoring`. The frontend deploys automatically via Vercel's Git integration. See the docs under `deploy/`.
+The frontend deploys through Vercel's Git integration: production branch `v2-serverless`, root directory `apps/web`. The database is Neon with migrations in `apps/web/drizzle/`; the R2 bucket is bound to `img.comfyportal.cc.cd`. Environment variables live in three places — Vercel, `apps/web/.env.local`, and `apps/worker/.env` — and each needs a redeploy or restart after a change.
+
+The local worker only makes outbound connections: no public IP, no port forwarding. For auto-start, point Windows Task Scheduler at `scripts\local\start-local.ps1`.
 
 ## Known issues
 
 - **Chinese prompts**: SD1.5 / SDXL text encoders are English-trained and barely understand Chinese; FLUX gets some of it but not fully. Proper Chinese support needs Qwen-Image.
-- RQ has no fork on Windows, so the worker uses SimpleWorker — single process, not concurrent.
-- Registration is open, with no email verification or password reset. Fine for a personal project, would need work for production.
+- **One worker, one GPU**: the queue is serial, one image at a time. To run concurrently, start more workers; `SKIP LOCKED` already supports multiple claimers.
+- **No image-level moderation**: only prompt filtering; there is no extra image review on the public gallery.
+- **Public images**: the gallery and R2 images are public by design. There are no private works or user accounts.
+- **Free tiers**: Vercel, Neon free, Cloudflare free. Neon can cold-start after idle; the free WAF plan allows one rule with a 10-second window.
+- **Keys are manual**: there is no invite system; a friend needs a key generated from the admin panel.
