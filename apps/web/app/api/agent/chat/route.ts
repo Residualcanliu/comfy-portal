@@ -19,7 +19,9 @@ import { getWorkflow } from "@/lib/workflows";
 export const maxDuration = 60;
 
 const ChatSchema = z.object({
-  message: z.string().min(1).max(800),
+  message: z.string().min(1).max(300),
+  mode: z.enum(["auto", "generate", "optimize", "ask"]).optional().default("auto"),
+  workflow_id: z.string().max(50).optional().nullable(),
   history: z
     .array(
       z.object({
@@ -292,7 +294,7 @@ export async function POST(req: Request) {
   const parsed = ChatSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "请输入 1–800 字的问题" },
+      { error: "请输入 1–300 字的问题" },
       { status: 400 },
     );
   }
@@ -305,6 +307,12 @@ export async function POST(req: Request) {
   }
 
   const containsGenerate = message.includes("生成");
+  const mode = parsed.data.mode;
+  const canGenerate =
+    mode === "generate" || (mode === "auto" && containsGenerate);
+  const selectedWorkflow = parsed.data.workflow_id
+    ? getWorkflow(parsed.data.workflow_id)
+    : undefined;
   const suspicious = isSuspiciousInput(message);
 
   if (await isIpBanned(ip)) {
@@ -376,22 +384,49 @@ export async function POST(req: Request) {
     queueLength: queueRow?.count ?? 0,
   };
 
+  const modeInstruction =
+    mode === "generate"
+      ? "【当前模式：生成图】如果用户描述了画面，请调用 propose_generation 给出方案。"
+      : mode === "optimize"
+        ? "【当前模式：提示词优化】请只优化下面用户给出的提示词，输出优化后的英文 prompt 和简短中文说明；不要生成图片，不要调用任何工具。"
+        : mode === "ask"
+          ? "【当前模式：提问】请回答用户的问题；需要最新信息时使用 web_search；不要生成图片。"
+          : "";
+
+  const userContent = modeInstruction
+    ? `${modeInstruction}\n\n用户内容：\n${message}`
+    : message;
+
   const messages: ChatMessage[] = [
     {
       role: "system",
-      content: buildSystemPrompt(hostStatus, { canGenerate: containsGenerate }),
+      content: buildSystemPrompt(hostStatus, {
+        canGenerate,
+        mode,
+        selectedWorkflow: selectedWorkflow?.id,
+      }),
     },
     ...parsed.data.history.map((m) => ({
       role: m.role as "user" | "assistant",
       content: m.content,
     })),
-    { role: "user", content: message },
+    { role: "user", content: userContent },
   ];
 
-  // 只有用户输入包含「生成」时才暴露生成工具；否则只能回答/优化提示词
-  const tools = containsGenerate
-    ? TOOLS
-    : TOOLS.filter((tool) => tool.function.name !== "propose_generation");
+  const proposeTool = TOOLS.find(
+    (tool) => tool.function.name === "propose_generation",
+  )!;
+  const searchTool = TOOLS.find((tool) => tool.function.name === "web_search")!;
+  const tools =
+    mode === "generate"
+      ? [proposeTool]
+      : mode === "optimize"
+        ? []
+        : mode === "ask"
+          ? [searchTool]
+          : canGenerate
+            ? TOOLS
+            : [searchTool];
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -433,9 +468,9 @@ export async function POST(req: Request) {
           const args = safeParseArgs(call.arguments);
           send("tool_call", { name: call.name, args });
 
-          if (!containsGenerate) {
+          if (!canGenerate) {
             status = "error";
-            errorMessage = "需要包含「生成」才会创建任务";
+            errorMessage = "当前模式不允许生成任务";
             send("error", { message: errorMessage });
             continue;
           }
@@ -447,7 +482,7 @@ export async function POST(req: Request) {
             send("error", { message: errorMessage });
             continue;
           }
-          const wf = getWorkflow(proposal.data.workflow_id);
+          const wf = selectedWorkflow ?? getWorkflow(proposal.data.workflow_id);
           if (!wf) {
             status = "error";
             errorMessage = "Agent 选择了不存在的工作流";

@@ -155,6 +155,12 @@ export default function LogsPage() {
           <span>
             共 {total} 条 · 封禁 {bans.length} 个 IP
           </span>
+          <Link
+            href="/admin/gallery"
+            className="rounded-full border border-line px-3 py-1.5 text-muted hover:text-fg"
+          >
+            画廊管理
+          </Link>
           <button
             onClick={logout}
             className="rounded-full border border-line px-3 py-1.5 text-muted hover:text-fg"

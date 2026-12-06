@@ -43,9 +43,9 @@ export const artifacts = pgTable(
   "artifacts",
   {
     id: bigserial("id", { mode: "number" }).primaryKey(),
-    taskId: bigint("task_id", { mode: "number" })
-      .notNull()
-      .references(() => tasks.id, { onDelete: "cascade" }),
+    taskId: bigint("task_id", { mode: "number" }).references(() => tasks.id, {
+      onDelete: "cascade",
+    }),
     r2Key: text("r2_key").notNull(),
     url: text("url").notNull(),
     width: integer("width").notNull(),
@@ -89,6 +89,20 @@ export const agentUsage = pgTable(
     count: integer("count").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.ip, t.day, t.kind] })],
+);
+
+/** 后台登录失败记录（用于 15 分钟 / 5 次锁定） */
+export const adminLoginAttempts = pgTable(
+  "admin_login_attempts",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    ip: text("ip").notNull(),
+    success: boolean("success").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("admin_login_attempts_ip_created_idx").on(t.ip, t.createdAt)],
 );
 
 /** 被封禁的 IP：禁止调用 Agent / 创建任务 */

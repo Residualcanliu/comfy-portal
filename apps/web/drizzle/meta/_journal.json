@@ -22,6 +22,20 @@
       "when": 1796543351296,
       "tag": "0002_big_warpath",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796547631567,
+      "tag": "0003_legal_the_hand",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796548477487,
+      "tag": "0004_overjoyed_doomsday",
+      "breakpoints": true
     }
   ]
 }

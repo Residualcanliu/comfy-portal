@@ -28,6 +28,17 @@ export async function GET() {
       sql`${schema.tasks.status} = 'success' and ${schema.tasks.startedAt} is not null and ${schema.tasks.finishedAt} is not null`,
     );
 
+  const dailyRows = await db
+    .select({
+      day: sql<string>`to_char(${schema.tasks.createdAt} at time zone 'Asia/Shanghai', 'YYYY-MM-DD')`,
+      success: sql<number>`count(*) filter (where ${schema.tasks.status} = 'success')::int`,
+      failed: sql<number>`count(*) filter (where ${schema.tasks.status} = 'failed')::int`,
+    })
+    .from(schema.tasks)
+    .groupBy(sql`1`)
+    .orderBy(sql`1 desc`)
+    .limit(14);
+
   const finished = (totals?.success ?? 0) + (totals?.failed ?? 0);
 
   return NextResponse.json({
@@ -40,5 +51,6 @@ export async function GET() {
     },
     success_rate: finished ? Number(((totals!.success / finished) as number).toFixed(3)) : null,
     avg_duration_seconds: avg?.seconds != null ? Number(Number(avg.seconds).toFixed(1)) : null,
+    daily: dailyRows.reverse(),
   });
 }

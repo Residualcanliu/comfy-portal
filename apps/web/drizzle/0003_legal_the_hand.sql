@@ -1,0 +1,1 @@
+ALTER TABLE "artifacts" ALTER COLUMN "task_id" DROP NOT NULL;

@@ -4,9 +4,15 @@ import { getDb, schema } from "./db";
 
 export type QuotaKind = "generation" | "chat";
 
+function envLimit(name: string, fallback: number): number {
+  const value = Number(process.env[name]);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+// 测试期默认放宽；正式上线通过环境变量收紧，建议 generation=5 / chat=20
 export const QUOTA_LIMITS: Record<QuotaKind, number> = {
-  generation: 5,
-  chat: 20,
+  generation: envLimit("AGENT_GENERATION_DAILY_LIMIT", 100),
+  chat: envLimit("AGENT_CHAT_DAILY_LIMIT", 1000),
 };
 
 /** 取客户端 IP：优先 Cloudflare，其次标准代理头。 */

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import AgentChat from "@/components/AgentChat";
 import Spinner from "@/components/Spinner";
+import { DailyChart, ModelTimeChart } from "@/components/StatsCharts";
 
 interface WorkflowSummary {
   id: string;
@@ -28,6 +29,7 @@ interface Stats {
   };
   success_rate: number | null;
   avg_duration_seconds: number | null;
+  daily: { day: string; success: number; failed: number }[];
 }
 
 interface Status {
@@ -54,72 +56,30 @@ export default function Home() {
       .then(setGallery)
       .catch(console.error)
       .finally(() => setGalleryLoading(false));
-    api<Stats>("/api/stats").then(setStats).catch(console.error);
     api<Status>("/api/status").then(setStatus).catch(console.error);
   }, []);
 
-  const hostLabel = !status
-    ? null
-    : status.worker_online
-      ? status.comfyui_online
-        ? "主机在线 · 可立即生成"
-        : "worker 在线 · ComfyUI 未就绪"
-      : "主机离线 · 任务会排队";
-
-  const hostCls = !status
-    ? ""
-    : status.worker_online && status.comfyui_online
-      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-      : "border-amber-500/30 bg-amber-500/10 text-amber-400";
-
-  const dotCls =
-    status?.worker_online && status.comfyui_online ? "bg-emerald-400" : "bg-amber-400";
+  // 统计每 5 秒刷新一次
+  useEffect(() => {
+    const load = () => {
+      api<Stats>("/api/stats").then(setStats).catch(console.error);
+    };
+    load();
+    const timer = setInterval(load, 5000);
+    return () => clearInterval(timer);
+  }, []);
 
   return (
     <div className="space-y-16">
-      {/* Hero + Agent */}
-      <section className="animate-fade-up py-10">
-        <h1 className="text-4xl font-black leading-tight tracking-tight md:text-6xl">
-          用一句话
-          <br />
-          <span className="bg-gradient-to-r from-violet-500 via-purple-500 to-blue-500 bg-clip-text text-transparent">
-            生成你的下一张图
-          </span>
-        </h1>
-        <p className="mt-4 max-w-xl text-lg text-muted">
-          描述画面 → DeepSeek 解析需求 → 本地 4090D 出图
-        </p>
-
-        {hostLabel && (
-          <div
-            className={`mt-5 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm ${hostCls}`}
-          >
-            <span className={`h-2 w-2 rounded-full ${dotCls}`} />
-            <span>{hostLabel}</span>
-          </div>
-        )}
-
-        <AgentChat />
+      {/* Agent landing */}
+      <section className="animate-fade-up">
+        <AgentChat status={status} workflows={workflows} />
       </section>
 
-      {/* 数据条 */}
-      <section className="animate-fade-up grid grid-cols-3 gap-4 border-y border-line py-8">
-        {[
-          { n: workflows.length, label: "预置工作流" },
-          { n: status?.queue_length ?? "—", label: "当前排队数" },
-          { n: gallery.length, label: "生成作品" },
-        ].map((s) => (
-          <div key={s.label} className="text-center">
-            <div className="text-3xl font-black md:text-4xl">{s.n}</div>
-            <div className="mt-1 text-sm text-muted">{s.label}</div>
-          </div>
-        ))}
-      </section>
-
-      {/* 工作流（手动兜底） */}
+      {/* 工作流 */}
       <section id="workflows" className="animate-fade-up scroll-mt-20">
         <h2 className="mb-5 text-sm font-semibold uppercase tracking-wider text-muted">
-          工作流 · 也可以手动调参
+          工作流 · 选一个开始
         </h2>
         {workflowsLoading ? (
           <div className="flex items-center gap-3 py-10 text-accent">
@@ -145,148 +105,6 @@ export default function Home() {
         )}
       </section>
 
-      {/* 技术展示 */}
-      <section id="tech" className="animate-fade-up scroll-mt-20">
-        <div className="mb-5 flex items-baseline justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
-            系统与架构
-          </h2>
-          <a
-            href="https://github.com/Residualcanliu/comfy-portal"
-            target="_blank"
-            rel="noreferrer"
-            className="text-sm text-accent hover:underline"
-          >
-            查看源码 ↗
-          </a>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {[
-            { n: stats?.totals.tasks ?? "—", label: "累计任务" },
-            {
-              n:
-                stats?.success_rate != null
-                  ? `${Math.round(stats.success_rate * 100)}%`
-                  : "—",
-              label: "成功率",
-            },
-            { n: stats?.totals.artifacts ?? "—", label: "生成作品" },
-            {
-              n:
-                stats?.avg_duration_seconds != null
-                  ? `${stats.avg_duration_seconds}s`
-                  : "—",
-              label: "平均出图",
-            },
-          ].map((s) => (
-            <div
-              key={s.label}
-              className="rounded-xl border border-line bg-surface p-4 text-center"
-            >
-              <div className="text-2xl font-black">{s.n}</div>
-              <div className="mt-1 text-xs text-muted">{s.label}</div>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-4 rounded-xl border border-line bg-surface p-5">
-          <h3 className="font-bold">无服务器控制面 + 本地 GPU</h3>
-          <p className="mt-2 text-sm leading-relaxed text-muted">
-            Vercel 承载页面与 API Routes，Neon PostgreSQL 存任务，Cloudflare R2
-            存图片；本地 worker 轮询 Postgres 认领任务，主机关机时任务排队，开机后自动续跑。
-          </p>
-          <div className="mt-4 grid gap-3 text-sm md:grid-cols-5">
-            {[
-              "浏览器",
-              "Vercel",
-              "Neon Postgres",
-              "本地 worker",
-              "ComfyUI + R2",
-            ].map((item, i) => (
-              <div key={item} className="flex items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet-500/15 text-xs font-bold text-violet-400">
-                  {i + 1}
-                </span>
-                <span className="text-muted">{item}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
-          {[
-            {
-              title: "Postgres 任务队列",
-              body: "worker 用 FOR UPDATE SKIP LOCKED 认领任务，30 分钟租约；进程崩溃后租约过期自动回队，attempt 超限才失败。",
-            },
-            {
-              title: "DeepSeek Agent",
-              body: "自然语言 → 结构化工作流参数，服务端校验、限幅、过违规词，展示预览卡片，确认后才入队。",
-            },
-            {
-              title: "Cloudflare Access + R2",
-              body: "整站零信任访问，公开互联网无法进入；产物由 worker 直传 R2，出站免费。",
-            },
-          ].map((x) => (
-            <div
-              key={x.title}
-              className="card-shine rounded-xl border border-line bg-surface p-4"
-            >
-              <h3 className="font-bold">{x.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted">{x.body}</p>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-4 grid gap-3 md:grid-cols-2">
-          <div className="rounded-xl border border-line bg-surface p-5">
-            <h3 className="font-bold">技术栈</h3>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {[
-                "Next.js",
-                "Vercel",
-                "Neon",
-                "Drizzle",
-                "PostgreSQL",
-                "Cloudflare Access",
-                "Cloudflare R2",
-                "DeepSeek",
-                "ComfyUI",
-                "Python worker",
-              ].map((t) => (
-                <span
-                  key={t}
-                  className="rounded-full border border-line px-2.5 py-1 text-xs text-muted"
-                >
-                  {t}
-                </span>
-              ))}
-            </div>
-          </div>
-          <div className="rounded-xl border border-line bg-surface p-5">
-            <h3 className="font-bold">实测出图耗时</h3>
-            <div className="mt-3 space-y-2 text-sm">
-              {[
-                { model: "SD1.5", cold: "20.1s", warm: "5.8s" },
-                { model: "SDXL", cold: "49.5s", warm: "7.1s" },
-                { model: "FLUX.1-dev", cold: "98.7s", warm: "38.2s" },
-              ].map((row) => (
-                <div
-                  key={row.model}
-                  className="flex items-center justify-between gap-3"
-                >
-                  <span className="text-muted">{row.model}</span>
-                  <span className="text-xs text-muted">
-                    冷启动 {row.cold} · 热态 {row.warm}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
       {/* 画廊 */}
       <section id="gallery" className="animate-fade-up scroll-mt-20">
         <div className="mb-5 flex items-baseline justify-between">
@@ -307,12 +125,7 @@ export default function Home() {
                 key={g.id}
                 className="group relative aspect-square overflow-hidden rounded-lg border border-line"
               >
-                <a
-                  href={g.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="block h-full w-full"
-                >
+                <a href={g.url} target="_blank" rel="noreferrer" className="block h-full w-full">
                   <img
                     src={g.url}
                     alt={`作品 ${g.id}`}
@@ -330,16 +143,66 @@ export default function Home() {
         )}
       </section>
 
-      {/* 结尾 CTA */}
-      <section className="animate-fade-up rounded-2xl border border-line bg-surface p-10 text-center">
-        <h2 className="text-3xl font-black tracking-tight">描述一句，剩下的交给它</h2>
-        <p className="mt-2 text-muted">DeepSeek 理解需求，本地 GPU 负责出图</p>
-        <a
-          href="#agent"
-          className="mt-6 inline-block rounded-full bg-gradient-to-r from-violet-500 to-blue-500 px-8 py-3 font-semibold text-white transition hover:opacity-90"
-        >
-          开始生成
-        </a>
+      {/* 实时数据 */}
+      <section id="tech" className="animate-fade-up scroll-mt-20">
+        <div className="mb-5 flex items-baseline justify-between">
+          <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-muted">
+            实时数据
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+          </h2>
+          <a
+            href="https://github.com/Residualcanliu/comfy-portal"
+            target="_blank"
+            rel="noreferrer"
+            className="text-sm text-accent hover:underline"
+          >
+            查看源码 ↗
+          </a>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {[
+            { n: stats?.totals.tasks ?? "—", label: "累计任务" },
+            { n: stats?.totals.artifacts ?? "—", label: "生成作品" },
+            {
+              n:
+                stats?.success_rate != null
+                  ? `${Math.round(stats.success_rate * 100)}%`
+                  : "—",
+              label: "成功率",
+            },
+            {
+              n:
+                stats?.avg_duration_seconds != null
+                  ? `${stats.avg_duration_seconds}s`
+                  : "—",
+              label: "平均出图",
+            },
+          ].map((s) => (
+            <div
+              key={s.label}
+              className="rounded-xl border border-line bg-surface p-4 text-center"
+            >
+              <div className="text-2xl font-black">{s.n}</div>
+              <div className="mt-1 text-xs text-muted">{s.label}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-4 grid gap-3 md:grid-cols-2">
+          <div className="rounded-xl border border-line bg-surface p-5">
+            <h3 className="font-bold">每日任务</h3>
+            <div className="mt-4">
+              <DailyChart data={stats?.daily ?? []} />
+            </div>
+          </div>
+          <div className="rounded-xl border border-line bg-surface p-5">
+            <h3 className="font-bold">实测出图耗时</h3>
+            <div className="mt-4">
+              <ModelTimeChart />
+            </div>
+          </div>
+        </div>
       </section>
     </div>
   );
