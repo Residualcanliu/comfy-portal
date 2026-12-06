@@ -303,7 +303,25 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "问题不能为空" }, { status: 400 });
   }
 
+  const containsGenerate = message.includes("生成");
   const suspicious = isSuspiciousInput(message);
+
+  if (checkPrompt(message)) {
+    await logAgent({
+      requestId,
+      ip,
+      userAgent,
+      endpoint: "/api/agent/chat",
+      input: message,
+      model: "deepseek-chat",
+      status: "rejected",
+      error: "输入包含违规内容",
+      suspicious,
+      systemPromptVersion: SYSTEM_PROMPT_VERSION,
+    });
+    return NextResponse.json({ error: "输入包含违规内容" }, { status: 400 });
+  }
+
   const quota = await consumeQuota(ip, "chat");
   if (!quota.ok) {
     await logAgent({
@@ -342,13 +360,21 @@ export async function POST(req: Request) {
   };
 
   const messages: ChatMessage[] = [
-    { role: "system", content: buildSystemPrompt(hostStatus) },
+    {
+      role: "system",
+      content: buildSystemPrompt(hostStatus, { canGenerate: containsGenerate }),
+    },
     ...parsed.data.history.map((m) => ({
       role: m.role as "user" | "assistant",
       content: m.content,
     })),
     { role: "user", content: message },
   ];
+
+  // 只有用户输入包含「生成」时才暴露生成工具；否则只能回答/优化提示词
+  const tools = containsGenerate
+    ? TOOLS
+    : TOOLS.filter((tool) => tool.function.name !== "propose_generation");
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -375,9 +401,9 @@ export async function POST(req: Request) {
       try {
         let first: { text: string; toolCalls: ToolCall[]; usage: Usage | null };
         try {
-          first = await streamCompletion(messages, TOOLS, send);
+          first = await streamCompletion(messages, tools, send);
         } catch {
-          first = await completeOnce(messages, TOOLS);
+          first = await completeOnce(messages, tools);
           if (first.text) send("text", { delta: first.text });
         }
 
@@ -389,6 +415,13 @@ export async function POST(req: Request) {
         for (const call of toolCalls.filter((c) => c.name === "propose_generation")) {
           const args = safeParseArgs(call.arguments);
           send("tool_call", { name: call.name, args });
+
+          if (!containsGenerate) {
+            status = "error";
+            errorMessage = "需要包含「生成」才会创建任务";
+            send("error", { message: errorMessage });
+            continue;
+          }
 
           const proposal = ProposalSchema.safeParse(args);
           if (!proposal.success) {

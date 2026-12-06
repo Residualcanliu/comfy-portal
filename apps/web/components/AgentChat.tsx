@@ -243,7 +243,7 @@ export default function AgentChat() {
     >
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-bold">和 Map1e 说你想生成什么</h2>
-        <span className="text-xs text-muted">DeepSeek · 可查资料</span>
+        <span className="text-xs text-muted">Map1e AI</span>
       </div>
 
       <div
@@ -252,7 +252,11 @@ export default function AgentChat() {
       >
         {messages.length === 0 && (
           <p className="text-sm leading-relaxed text-muted">
-            例如：一只赛博朋克风格的猫，电影感霓虹灯。也可以问我参数问题，或者让我查资料。
+            例如：帮我生成一只赛博朋克风格的猫，电影感霓虹灯。
+            <br />
+            也可以：帮我优化这段提示词：a cat on a windowsill。
+            <br />
+            只有输入包含「生成」才会创建出图任务；其他问题只会回答或优化提示词。
           </p>
         )}
         {messages.map((m, i) => (
@@ -321,7 +325,7 @@ export default function AgentChat() {
             }
           }}
           maxLength={800}
-          placeholder="描述画面，或问一个参数问题…（Enter 发送，Shift+Enter 换行）"
+          placeholder="描述画面，或让我优化提示词…（包含「生成」才会出图；Enter 发送）"
           className="flex-1 resize-none rounded-lg border border-line bg-bg px-3 py-2 text-sm text-fg placeholder:text-muted"
         />
         <button
@@ -332,7 +336,10 @@ export default function AgentChat() {
           {busy ? "…" : "发送"}
         </button>
       </div>
-      <div className="mt-1 text-right text-xs text-muted">{input.length}/800</div>
+      <div className="mt-1 flex items-center justify-between text-xs text-muted">
+        <span>只有包含「生成」才会创建任务；其他请求只回答或优化提示词。</span>
+        <span>{input.length}/800</span>
+      </div>
     </div>
   );
 }

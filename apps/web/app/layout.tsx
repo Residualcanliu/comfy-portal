@@ -53,18 +53,6 @@ export default function RootLayout({
           </div>
         </nav>
         <main className="mx-auto max-w-6xl px-6 py-8">{children}</main>
-        <footer className="border-t border-line px-6 py-8 text-center text-sm text-muted">
-          <p>© 2026 ComfyPortal · DeepSeek Agent + 本地 ComfyUI</p>
-          <p className="mt-2 text-xs">
-            个人技术项目 · Cloudflare Access 保护 · 本地 GPU 出图
-          </p>
-          <Link
-            href="/admin/logs"
-            className="mt-2 inline-block text-xs text-muted hover:text-fg"
-          >
-            Agent 日志
-          </Link>
-        </footer>
       </body>
     </html>
   );
