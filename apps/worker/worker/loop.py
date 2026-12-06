@@ -36,7 +36,8 @@ def process(task: dict) -> None:
         return
 
     resolved = resolve_prompt_api(wf["prompt_api"], wf["slots"], task["params"])
-    _, client_id = submit_prompt(resolved)
+    prompt_id, client_id = submit_prompt(resolved)
+    logger.info("submitted task %s prompt %s", task_id, prompt_id)
     db.update_progress(task_id, 0, "submitted")
 
     last = {"pct": -1.0, "ts": 0.0}
@@ -48,7 +49,7 @@ def process(task: dict) -> None:
             last["ts"] = now
             db.update_progress(task_id, int(pct), node)
 
-    images = track_progress(client_id, on_progress)
+    images = track_progress(prompt_id, client_id, on_progress)
     for image in images:
         raw = fetch_image(image)
         compressed, width, height = compress(raw)
