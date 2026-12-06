@@ -1,3 +1,6 @@
-"""RQ worker 入口（API 通过 "worker.main.run_job" 入队调用）。"""
+"""Worker 入口：python -m worker.main"""
 
-from worker.job import run_job  # noqa: F401
+from worker.loop import main
+
+if __name__ == "__main__":
+    main()

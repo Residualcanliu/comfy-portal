@@ -50,6 +50,9 @@ artifacts/
 !docs/*.png
 !docs/*.jpg
 
+# 透明 logo 源文件（仅本地保留）
+docs/logo_touming.png
+
 # os / logs
 .DS_Store
 Thumbs.db

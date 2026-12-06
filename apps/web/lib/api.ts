@@ -1,38 +1,28 @@
 "use client";
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
-
-export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("token");
-}
-
-export function setToken(t: string): void {
-  localStorage.setItem("token", t);
-}
-
-export function clearToken(): void {
-  localStorage.removeItem("token");
-}
-
-export async function api<T = unknown>(path: string, opts: RequestInit = {}): Promise<T> {
+/** 同源请求：页面和 API Routes 都在 Vercel 上，不需要 CORS 或 base URL。 */
+export async function api<T = unknown>(
+  path: string,
+  opts: RequestInit = {},
+): Promise<T> {
   const headers: Record<string, string> = {
     ...((opts.headers as Record<string, string>) ?? {}),
   };
-  if (opts.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
-  const token = getToken();
-  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (opts.body && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
+  }
 
-  const res = await fetch(`${API_URL}${path}`, { ...opts, headers });
+  const res = await fetch(path, { ...opts, headers });
   if (!res.ok) {
     const body = await res.json().catch(() => null);
-    const detail = body?.detail;
+    const detail = body?.error ?? body?.detail;
     let msg = `${res.status} ${res.statusText}`;
-    if (typeof detail === "string") {
-      msg = detail;
-    } else if (Array.isArray(detail)) {
+    if (typeof detail === "string") msg = detail;
+    else if (Array.isArray(detail)) {
       msg = detail
-        .map((d: unknown) => (typeof d === "string" ? d : (d as { msg?: string })?.msg ?? JSON.stringify(d)))
+        .map((d: unknown) =>
+          typeof d === "string" ? d : ((d as { msg?: string })?.msg ?? JSON.stringify(d)),
+        )
         .join("; ");
     }
     throw new Error(msg);
