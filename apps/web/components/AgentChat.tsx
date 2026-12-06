@@ -221,6 +221,12 @@ export default function AgentChat({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const modeRef = useRef<HTMLDivElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const pendingRef = useRef<{
+    text: string;
+    history: { role: "user" | "assistant"; content: string }[];
+    mode: Mode;
+    workflowId: string | null;
+  } | null>(null);
 
   const hasMessages = messages.length > 0;
   const selectedWorkflow =
@@ -269,33 +275,73 @@ export default function AgentChat({
       return;
     }
 
+    const history = messages
+      .filter((m) => m.content.trim())
+      .slice(-10)
+      .map((m) => ({ role: m.role, content: m.content }));
+
+    setInput("");
+    setError("");
+
     if (mode === "generate" && !keyValid) {
       setMessages((prev) => [
         ...prev,
+        { role: "user", content: text },
         {
           role: "assistant",
           content:
             "请先输入一次性密钥（30 分钟有效，仅可使用一次）。也可以点输入框左边的 + 打开密钥输入。",
         },
       ]);
+      pendingRef.current = { text, history, mode, workflowId };
       setKeyPanelOpen(true);
       setKeyError("");
       return;
     }
 
-    setInput("");
-    setError("");
+    pendingRef.current = null;
+    await runAgent({
+      text,
+      history,
+      mode,
+      workflowId,
+      key: keyValid ? generationKey : undefined,
+      appendUser: true,
+      replaceLast: false,
+    });
+  }
 
-    const history = messages
-      .filter((m) => m.content.trim())
-      .slice(-10)
-      .map((m) => ({ role: m.role, content: m.content }));
+  async function runAgent(options: {
+    text: string;
+    history: { role: "user" | "assistant"; content: string }[];
+    mode: Mode;
+    workflowId: string | null;
+    key?: string;
+    appendUser: boolean;
+    replaceLast: boolean;
+  }) {
+    const {
+      text,
+      history,
+      mode: runMode,
+      workflowId: runWorkflowId,
+      key,
+    } = options;
 
-    setMessages((prev) => [
-      ...prev,
-      { role: "user", content: text },
-      { role: "assistant", content: "", streaming: true },
-    ]);
+    if (options.replaceLast) {
+      updateLast(() => ({ role: "assistant", content: "", streaming: true }));
+    } else if (options.appendUser) {
+      setMessages((prev) => [
+        ...prev,
+        { role: "user", content: text },
+        { role: "assistant", content: "", streaming: true },
+      ]);
+    } else {
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content: "", streaming: true },
+      ]);
+    }
     setBusy(true);
 
     try {
@@ -305,9 +351,9 @@ export default function AgentChat({
         body: JSON.stringify({
           message: text,
           history,
-          mode,
-          workflow_id: workflowId,
-          generation_key: keyValid ? generationKey : undefined,
+          mode: runMode,
+          workflow_id: runWorkflowId,
+          generation_key: key,
         }),
       });
 
@@ -320,6 +366,12 @@ export default function AgentChat({
         if (msg.includes("密钥")) {
           setKeyValid(false);
           setKeyPanelOpen(true);
+          pendingRef.current = {
+            text,
+            history,
+            mode: runMode,
+            workflowId: runWorkflowId,
+          };
         }
         updateLast((m) => ({
           ...m,
@@ -422,10 +474,26 @@ export default function AgentChat({
       );
       setKeyPanelOpen(false);
       setKeyInput("");
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: "密钥已验证，可以开始描述画面了。" },
-      ]);
+      setKeyChecking(false);
+
+      const pending = pendingRef.current;
+      pendingRef.current = null;
+      if (pending) {
+        await runAgent({
+          text: pending.text,
+          history: pending.history,
+          mode: pending.mode,
+          workflowId: pending.workflowId,
+          key,
+          appendUser: false,
+          replaceLast: true,
+        });
+      } else {
+        setMessages((prev) => [
+          ...prev,
+          { role: "assistant", content: "密钥已验证，可以开始描述画面了。" },
+        ]);
+      }
     } catch (e) {
       setKeyError((e as Error).message);
     } finally {
