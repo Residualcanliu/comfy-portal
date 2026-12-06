@@ -2,7 +2,7 @@
   {
     "id": "sdxl",
     "name": "SDXL 高清出图",
-    "description": "1024×1024 高清，画质均衡",
+    "description": "1024×1024 高清，2 倍超分，画质均衡",
     "prompt_api": {
       "4": {
         "class_type": "CheckpointLoaderSimple",
@@ -78,12 +78,42 @@
           ]
         }
       },
+      "10": {
+        "class_type": "UpscaleModelLoader",
+        "inputs": {
+          "model_name": "4x-UltraSharp.pth"
+        }
+      },
+      "11": {
+        "class_type": "ImageUpscaleWithModel",
+        "inputs": {
+          "upscale_model": [
+            "10",
+            0
+          ],
+          "image": [
+            "8",
+            0
+          ]
+        }
+      },
+      "12": {
+        "class_type": "ImageScaleBy",
+        "inputs": {
+          "image": [
+            "11",
+            0
+          ],
+          "upscale_method": "lanczos",
+          "scale_by": 0.5
+        }
+      },
       "9": {
         "class_type": "SaveImage",
         "inputs": {
           "filename_prefix": "ComfyPortal",
           "images": [
-            "8",
+            "12",
             0
           ]
         }
@@ -158,7 +188,7 @@
   {
     "id": "flux",
     "name": "FLUX 顶级画质",
-    "description": "细节最丰富，画质最好",
+    "description": "细节最丰富，2 倍超分，画质最好",
     "prompt_api": {
       "4": {
         "class_type": "CheckpointLoaderSimple",
@@ -234,12 +264,42 @@
           ]
         }
       },
+      "10": {
+        "class_type": "UpscaleModelLoader",
+        "inputs": {
+          "model_name": "4x-UltraSharp.pth"
+        }
+      },
+      "11": {
+        "class_type": "ImageUpscaleWithModel",
+        "inputs": {
+          "upscale_model": [
+            "10",
+            0
+          ],
+          "image": [
+            "8",
+            0
+          ]
+        }
+      },
+      "12": {
+        "class_type": "ImageScaleBy",
+        "inputs": {
+          "image": [
+            "11",
+            0
+          ],
+          "upscale_method": "lanczos",
+          "scale_by": 0.5
+        }
+      },
       "9": {
         "class_type": "SaveImage",
         "inputs": {
           "filename_prefix": "ComfyPortal",
           "images": [
-            "8",
+            "12",
             0
           ]
         }
@@ -314,7 +374,7 @@
   {
     "id": "sd15",
     "name": "SD1.5 极速出图",
-    "description": "几秒一张，追求速度",
+    "description": "768×768 快速出图，2 倍超分，追求速度",
     "prompt_api": {
       "1": {
         "class_type": "UnetLoaderGGUF",
@@ -403,12 +463,42 @@
           ]
         }
       },
+      "10": {
+        "class_type": "UpscaleModelLoader",
+        "inputs": {
+          "model_name": "4x-UltraSharp.pth"
+        }
+      },
+      "11": {
+        "class_type": "ImageUpscaleWithModel",
+        "inputs": {
+          "upscale_model": [
+            "10",
+            0
+          ],
+          "image": [
+            "8",
+            0
+          ]
+        }
+      },
+      "12": {
+        "class_type": "ImageScaleBy",
+        "inputs": {
+          "image": [
+            "11",
+            0
+          ],
+          "upscale_method": "lanczos",
+          "scale_by": 0.5
+        }
+      },
       "9": {
         "class_type": "SaveImage",
         "inputs": {
           "filename_prefix": "ComfyPortal",
           "images": [
-            "8",
+            "12",
             0
           ]
         }

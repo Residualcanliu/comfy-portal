@@ -1,4 +1,4 @@
-"""图片压缩：JPEG q85，长边 ≤1536px。"""
+"""图片压缩：JPEG q92，长边 ≤2048px。"""
 
 from io import BytesIO
 
@@ -6,7 +6,7 @@ from PIL import Image
 
 
 def compress(
-    data: bytes, max_edge: int = 1536, quality: int = 85
+    data: bytes, max_edge: int = 2048, quality: int = 92
 ) -> tuple[bytes, int, int]:
     img = Image.open(BytesIO(data)).convert("RGB")
     w, h = img.size
