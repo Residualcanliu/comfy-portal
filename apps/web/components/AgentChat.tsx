@@ -158,10 +158,12 @@ function PlanCard({
   plan,
   onConfirm,
   creating,
+  hostOffline,
 }: {
   plan: PlanView;
   onConfirm: () => void;
   creating: boolean;
+  hostOffline?: boolean;
 }) {
   const p = plan.params;
   return (
@@ -181,6 +183,11 @@ function PlanCard({
       </p>
       {plan.explanation && (
         <p className="mt-1 text-xs text-zinc-500">{plan.explanation}</p>
+      )}
+      {hostOffline && (
+        <p className="mt-2 text-xs text-amber-600">
+          主机当前离线，确认后任务会排队，worker 上线后自动执行。
+        </p>
       )}
       <button
         onClick={onConfirm}
@@ -290,6 +297,9 @@ export default function AgentChat({
         {
           role: "assistant",
           content:
+            (status && !status.worker_online
+              ? "主机当前离线，任务会排队，开机后自动执行。\n\n"
+              : "") +
             "请先输入一次性密钥（30 分钟有效，仅可使用一次）。也可以点输入框左边的 + 打开密钥输入。",
         },
       ]);
@@ -328,18 +338,28 @@ export default function AgentChat({
       key,
     } = options;
 
+    const wantsGeneration = runMode === "generate";
+    const offlineNote =
+      wantsGeneration && status && !status.worker_online
+        ? "主机当前离线，任务会排队，开机后自动执行。\n\n"
+        : "";
+
     if (options.replaceLast) {
-      updateLast(() => ({ role: "assistant", content: "", streaming: true }));
+      updateLast(() => ({
+        role: "assistant",
+        content: offlineNote,
+        streaming: true,
+      }));
     } else if (options.appendUser) {
       setMessages((prev) => [
         ...prev,
         { role: "user", content: text },
-        { role: "assistant", content: "", streaming: true },
+        { role: "assistant", content: offlineNote, streaming: true },
       ]);
     } else {
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: "", streaming: true },
+        { role: "assistant", content: offlineNote, streaming: true },
       ]);
     }
     setBusy(true);
@@ -622,6 +642,7 @@ export default function AgentChat({
                     plan={m.plan}
                     onConfirm={() => confirmPlan(m.plan as PlanView)}
                     creating={creating}
+                    hostOffline={Boolean(status && !status.worker_online)}
                   />
                 )}
 
