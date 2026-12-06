@@ -91,6 +91,37 @@ export const agentUsage = pgTable(
   (t) => [primaryKey({ columns: [t.ip, t.day, t.kind] })],
 );
 
+/** 一次性生成密钥（只存哈希，30 分钟有效，单次使用） */
+export const generationKeys = pgTable(
+  "generation_keys",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    keyHash: text("key_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdBy: text("created_by"),
+    note: text("note"),
+  },
+  (t) => [index("generation_keys_expires_idx").on(t.expiresAt)],
+);
+
+/** 密钥验证失败记录（按 IP 2 次 / 30 分钟锁定） */
+export const generationKeyAttempts = pgTable(
+  "generation_key_attempts",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    ip: text("ip").notNull(),
+    success: boolean("success").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("generation_key_attempts_ip_created_idx").on(t.ip, t.createdAt)],
+);
+
 /** 后台登录失败记录（用于 15 分钟 / 5 次锁定） */
 export const adminLoginAttempts = pgTable(
   "admin_login_attempts",

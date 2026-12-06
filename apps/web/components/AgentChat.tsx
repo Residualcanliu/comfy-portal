@@ -206,6 +206,13 @@ export default function AgentChat({
   const [workflowId, setWorkflowId] = useState<string | null>(null);
   const [modeOpen, setModeOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [generationKey, setGenerationKey] = useState("");
+  const [keyValid, setKeyValid] = useState(false);
+  const [keyExpires, setKeyExpires] = useState<string | null>(null);
+  const [keyPanelOpen, setKeyPanelOpen] = useState(false);
+  const [keyInput, setKeyInput] = useState("");
+  const [keyError, setKeyError] = useState("");
+  const [keyChecking, setKeyChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
@@ -249,6 +256,20 @@ export default function AgentChat({
     const text = input.trim();
     if (!text || busy) return;
 
+    if (mode === "generate" && !keyValid) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content:
+            "请先输入一次性密钥（30 分钟有效，仅可使用一次）。也可以点输入框左边的 + 打开密钥输入。",
+        },
+      ]);
+      setKeyPanelOpen(true);
+      setKeyError("");
+      return;
+    }
+
     setInput("");
     setError("");
 
@@ -273,6 +294,7 @@ export default function AgentChat({
           history,
           mode,
           workflow_id: workflowId,
+          generation_key: keyValid ? generationKey : undefined,
         }),
       });
 
@@ -282,6 +304,10 @@ export default function AgentChat({
           (body as { error?: string } | null)?.error ??
           `${res.status} ${res.statusText}`;
         setError(msg);
+        if (msg.includes("密钥")) {
+          setKeyValid(false);
+          setKeyPanelOpen(true);
+        }
         updateLast((m) => ({
           ...m,
           streaming: false,
@@ -358,8 +384,57 @@ export default function AgentChat({
     }
   }
 
+  async function validateGenerationKey() {
+    const key = keyInput.trim();
+    if (!key || keyChecking) return;
+    setKeyChecking(true);
+    setKeyError("");
+    try {
+      const res = await fetch("/api/keys/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !(body as { valid?: boolean } | null)?.valid) {
+        setKeyError(
+          (body as { error?: string } | null)?.error ?? "密钥验证失败",
+        );
+        return;
+      }
+      setGenerationKey(key);
+      setKeyValid(true);
+      setKeyExpires(
+        (body as { expires_at?: string } | null)?.expires_at ?? null,
+      );
+      setKeyPanelOpen(false);
+      setKeyInput("");
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content: "密钥已验证，可以开始描述画面了。" },
+      ]);
+    } catch (e) {
+      setKeyError((e as Error).message);
+    } finally {
+      setKeyChecking(false);
+    }
+  }
+
+  function clearKey() {
+    setGenerationKey("");
+    setKeyValid(false);
+    setKeyExpires(null);
+    setKeyInput("");
+    setKeyError("");
+  }
+
   async function confirmPlan(plan: PlanView) {
     if (creating) return;
+    if (!keyValid) {
+      setKeyPanelOpen(true);
+      setKeyError("请先输入一次性密钥");
+      return;
+    }
     setCreating(true);
     setError("");
     try {
@@ -368,11 +443,17 @@ export default function AgentChat({
         body: JSON.stringify({
           workflow_id: plan.workflow_id,
           params: plan.params,
+          generation_key: generationKey,
         }),
       });
       router.push(`/tasks/${task.id}`);
     } catch (e) {
-      setError((e as Error).message);
+      const msg = (e as Error).message;
+      if (msg.includes("密钥")) {
+        setKeyValid(false);
+        setKeyPanelOpen(true);
+      }
+      setError(msg);
       setCreating(false);
     }
   }
@@ -477,6 +558,55 @@ export default function AgentChat({
 
       {error && <p className="mt-3 text-center text-sm text-red-400">{error}</p>}
 
+      {keyPanelOpen && (
+        <div className="mt-6 rounded-2xl border border-zinc-200 bg-white p-4 shadow-[0_12px_40px_-24px_rgba(0,0,0,0.35)]">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="text-sm font-medium text-zinc-900">
+                输入一次性密钥
+              </div>
+              <div className="mt-1 text-xs text-zinc-500">
+                30 分钟有效，仅可使用一次。可以向管理员索取。
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setKeyPanelOpen(false)}
+              className="text-zinc-400 transition hover:text-zinc-600"
+              aria-label="关闭密钥输入"
+            >
+              ×
+            </button>
+          </div>
+          <div className="mt-3 flex gap-2">
+            <input
+              value={keyInput}
+              onChange={(e) => setKeyInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  validateGenerationKey();
+                }
+              }}
+              placeholder="cp_..."
+              autoComplete="off"
+              className="flex-1 rounded-lg border border-zinc-200 bg-white px-3 py-2 font-mono text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={validateGenerationKey}
+              disabled={!keyInput.trim() || keyChecking}
+              className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-zinc-700 disabled:opacity-40"
+            >
+              {keyChecking ? "验证中…" : "验证"}
+            </button>
+          </div>
+          {keyError && (
+            <p className="mt-2 text-xs text-red-500">{keyError}</p>
+          )}
+        </div>
+      )}
+
       <div
         className={`${hasMessages ? "mt-6" : "mt-8"} flex items-center gap-3 rounded-[28px] border border-zinc-200 bg-white px-4 py-3 shadow-[0_16px_50px_-24px_rgba(0,0,0,0.45)]`}
       >
@@ -521,6 +651,20 @@ export default function AgentChat({
                   </button>
                 ))
               )}
+              <div className="my-1 border-t border-zinc-200" />
+              <button
+                type="button"
+                onClick={() => {
+                  setPickerOpen(false);
+                  setKeyPanelOpen(true);
+                }}
+                className="flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm text-zinc-600 transition hover:bg-zinc-100"
+              >
+                <span>输入一次性密钥</span>
+                {keyValid && (
+                  <span className="text-xs text-emerald-600">已验证</span>
+                )}
+              </button>
             </div>
           )}
         </div>
@@ -533,6 +677,27 @@ export default function AgentChat({
               onClick={() => setWorkflowId(null)}
               className="text-violet-500 transition hover:text-violet-700"
               aria-label="清除工作流"
+            >
+              ×
+            </button>
+          </span>
+        )}
+
+        {keyValid && (
+          <span
+            title={
+              keyExpires
+                ? `有效至 ${new Date(keyExpires).toLocaleString("zh-CN")}`
+                : undefined
+            }
+            className="flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-medium text-emerald-700"
+          >
+            密钥 ✓
+            <button
+              type="button"
+              onClick={clearKey}
+              className="text-emerald-600 transition hover:text-emerald-800"
+              aria-label="清除密钥"
             >
               ×
             </button>

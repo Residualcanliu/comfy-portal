@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { logAgent } from "@/lib/agent-log";
 import { getDb, schema } from "@/lib/db";
+import { consumeKey, validateKey } from "@/lib/generation-key";
 import { isIpBanned } from "@/lib/ip-ban";
 import { checkPrompt } from "@/lib/prompt";
 import { clientIp, consumeQuota } from "@/lib/quota";
@@ -15,7 +16,14 @@ import { getWorkflow } from "@/lib/workflows";
 const CreateTaskSchema = z.object({
   workflow_id: z.string().min(1),
   params: z.record(z.unknown()),
+  generation_key: z.string().max(100).optional(),
 });
+
+function keyErrorMessage(reason: "missing" | "locked" | "invalid"): string {
+  if (reason === "locked") return "密钥错误次数过多，请 30 分钟后再试";
+  if (reason === "missing") return "需要一次性密钥才能创建任务";
+  return "密钥无效、已过期或已被使用";
+}
 
 export async function GET() {
   const db = getDb();
@@ -73,6 +81,24 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "此 IP 已被禁止使用" }, { status: 403 });
   }
 
+  const keyCheck = await validateKey(parsed.data.generation_key, ip);
+  if (!keyCheck.valid) {
+    const message = keyErrorMessage(keyCheck.reason);
+    await logAgent({
+      requestId,
+      ip,
+      userAgent,
+      endpoint: "/api/tasks",
+      input: prompt,
+      status: "rejected",
+      error: message,
+    });
+    return NextResponse.json(
+      { error: message },
+      { status: keyCheck.reason === "locked" ? 429 : 403 },
+    );
+  }
+
   const quota = await consumeQuota(ip, "generation");
   if (!quota.ok) {
     await logAgent({
@@ -87,6 +113,24 @@ export async function POST(req: Request) {
     return NextResponse.json(
       { error: `今日生成次数已用完（每天 ${quota.limit} 次）` },
       { status: 429 },
+    );
+  }
+
+  const consumed = await consumeKey(parsed.data.generation_key, ip);
+  if (!consumed.valid) {
+    const message = keyErrorMessage(consumed.reason);
+    await logAgent({
+      requestId,
+      ip,
+      userAgent,
+      endpoint: "/api/tasks",
+      input: prompt,
+      status: "rejected",
+      error: message,
+    });
+    return NextResponse.json(
+      { error: message },
+      { status: consumed.reason === "locked" ? 429 : 403 },
     );
   }
 

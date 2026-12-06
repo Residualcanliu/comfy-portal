@@ -8,6 +8,7 @@ import { logAgent } from "@/lib/agent-log";
 import { buildSystemPrompt, SYSTEM_PROMPT_VERSION } from "@/lib/agent-prompt";
 import { webSearch } from "@/lib/baidu-search";
 import { getDb, schema } from "@/lib/db";
+import { validateKey } from "@/lib/generation-key";
 import { isSuspiciousInput } from "@/lib/injection";
 import { isIpBanned } from "@/lib/ip-ban";
 import { checkPrompt } from "@/lib/prompt";
@@ -22,6 +23,7 @@ const ChatSchema = z.object({
   message: z.string().min(1).max(300),
   mode: z.enum(["auto", "generate", "optimize", "ask"]).optional().default("auto"),
   workflow_id: z.string().max(50).optional().nullable(),
+  generation_key: z.string().max(100).optional().nullable(),
   history: z
     .array(
       z.object({
@@ -308,7 +310,7 @@ export async function POST(req: Request) {
 
   const containsGenerate = message.includes("生成");
   const mode = parsed.data.mode;
-  const canGenerate =
+  const requestedGenerate =
     mode === "generate" || (mode === "auto" && containsGenerate);
   const selectedWorkflow = parsed.data.workflow_id
     ? getWorkflow(parsed.data.workflow_id)
@@ -345,6 +347,36 @@ export async function POST(req: Request) {
       systemPromptVersion: SYSTEM_PROMPT_VERSION,
     });
     return NextResponse.json({ error: "输入包含违规内容" }, { status: 400 });
+  }
+
+  const keyCheck = requestedGenerate
+    ? await validateKey(parsed.data.generation_key, ip)
+    : null;
+  const canGenerate = keyCheck?.valid ?? false;
+
+  if (requestedGenerate && keyCheck && !keyCheck.valid) {
+    const keyError =
+      keyCheck.reason === "locked"
+        ? "密钥错误次数过多，请 30 分钟后再试"
+        : keyCheck.reason === "missing"
+          ? "请先输入一次性密钥"
+          : "密钥无效、已过期或已被使用";
+    await logAgent({
+      requestId,
+      ip,
+      userAgent,
+      endpoint: "/api/agent/chat",
+      input: message,
+      model: "deepseek-chat",
+      status: "rejected",
+      error: keyError,
+      suspicious,
+      systemPromptVersion: SYSTEM_PROMPT_VERSION,
+    });
+    return NextResponse.json(
+      { error: keyError },
+      { status: keyCheck.reason === "locked" ? 429 : 403 },
+    );
   }
 
   const quota = await consumeQuota(ip, "chat");

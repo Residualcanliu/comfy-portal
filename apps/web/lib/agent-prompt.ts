@@ -25,7 +25,9 @@ export function buildSystemPrompt(
 
   const generateRule =
     options.mode === "generate"
-      ? "本轮用户选择了「生成图」模式：如果用户明确要求出图，可以调用 propose_generation。"
+      ? options.canGenerate
+        ? "本轮用户选择了「生成图」模式，且已通过一次性密钥验证：如果用户明确要求出图，可以调用 propose_generation。"
+        : "本轮用户选择了「生成图」模式，但没有有效密钥：禁止调用 propose_generation，请提示用户输入一次性密钥。"
       : options.mode === "optimize"
         ? "本轮用户选择了「优化」模式：只优化提示词，禁止调用 propose_generation。"
         : options.mode === "ask"

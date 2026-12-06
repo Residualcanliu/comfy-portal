@@ -46,6 +46,7 @@ export default function Create() {
   const [styleKey, setStyleKey] = useState<string>("");
   const [customStyle, setCustomStyle] = useState<string>("");
   const [err, setErr] = useState("");
+  const [generationKey, setGenerationKey] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -82,6 +83,13 @@ export default function Create() {
     setErr("");
     setSubmitting(true);
 
+    const key = generationKey.trim();
+    if (!key) {
+      setErr("请输入一次性密钥");
+      setSubmitting(false);
+      return;
+    }
+
     const stylePrompt =
       styleKey === "custom"
         ? customStyle.trim()
@@ -95,7 +103,11 @@ export default function Create() {
     try {
       const task = await api<{ id: number }>("/api/tasks", {
         method: "POST",
-        body: JSON.stringify({ workflow_id: wf.id, params }),
+        body: JSON.stringify({
+          workflow_id: wf.id,
+          params,
+          generation_key: key,
+        }),
       });
       router.push(`/tasks/${task.id}`);
     } catch (e) {
@@ -147,6 +159,20 @@ export default function Create() {
 
       <h2 className="text-xl font-semibold">{wf.name}</h2>
       <p className="mt-1 text-sm text-muted">{wf.description}</p>
+
+      <div className="mt-5">
+        <div className="mb-1.5 text-sm text-muted">一次性密钥</div>
+        <input
+          value={generationKey}
+          onChange={(e) => setGenerationKey(e.target.value)}
+          placeholder="cp_..."
+          autoComplete="off"
+          className={inputCls}
+        />
+        <p className="mt-1 text-xs text-muted">
+          30 分钟有效、仅可使用一次；需要向管理员索取。
+        </p>
+      </div>
 
       <div className="mt-5">
         <div className="mb-1.5 text-sm text-muted">画质</div>
