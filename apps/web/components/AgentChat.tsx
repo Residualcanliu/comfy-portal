@@ -336,10 +336,7 @@ export default function AgentChat() {
           {busy ? "…" : "发送"}
         </button>
       </div>
-      <div className="mt-1 flex items-center justify-between text-xs text-muted">
-        <span>只有包含「生成」才会创建任务；其他请求只回答或优化提示词。</span>
-        <span>{input.length}/800</span>
-      </div>
+      <div className="mt-1 text-right text-xs text-muted">{input.length}/800</div>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { logAgent } from "@/lib/agent-log";
 import { getDb, schema } from "@/lib/db";
+import { isIpBanned } from "@/lib/ip-ban";
 import { checkPrompt } from "@/lib/prompt";
 import { clientIp, consumeQuota } from "@/lib/quota";
 import { normalizeParams } from "@/lib/task-service";
@@ -57,6 +58,19 @@ export async function POST(req: Request) {
   }
   if (checkPrompt(prompt)) {
     return NextResponse.json({ error: "提示词包含违规内容，请修改后重试" }, { status: 400 });
+  }
+
+  if (await isIpBanned(ip)) {
+    await logAgent({
+      requestId,
+      ip,
+      userAgent,
+      endpoint: "/api/tasks",
+      input: prompt,
+      status: "rejected",
+      error: "IP banned",
+    });
+    return NextResponse.json({ error: "此 IP 已被禁止使用" }, { status: 403 });
   }
 
   const quota = await consumeQuota(ip, "generation");

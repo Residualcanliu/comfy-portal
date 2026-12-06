@@ -9,6 +9,7 @@ import { buildSystemPrompt, SYSTEM_PROMPT_VERSION } from "@/lib/agent-prompt";
 import { webSearch } from "@/lib/baidu-search";
 import { getDb, schema } from "@/lib/db";
 import { isSuspiciousInput } from "@/lib/injection";
+import { isIpBanned } from "@/lib/ip-ban";
 import { checkPrompt } from "@/lib/prompt";
 import { clientIp, consumeQuota } from "@/lib/quota";
 import { isWorkerOnline, normalizeParams } from "@/lib/task-service";
@@ -305,6 +306,22 @@ export async function POST(req: Request) {
 
   const containsGenerate = message.includes("生成");
   const suspicious = isSuspiciousInput(message);
+
+  if (await isIpBanned(ip)) {
+    await logAgent({
+      requestId,
+      ip,
+      userAgent,
+      endpoint: "/api/agent/chat",
+      input: message,
+      model: "deepseek-chat",
+      status: "rejected",
+      error: "IP banned",
+      suspicious,
+      systemPromptVersion: SYSTEM_PROMPT_VERSION,
+    });
+    return NextResponse.json({ error: "此 IP 已被禁止使用" }, { status: 403 });
+  }
 
   if (checkPrompt(message)) {
     await logAgent({

@@ -91,6 +91,15 @@ export const agentUsage = pgTable(
   (t) => [primaryKey({ columns: [t.ip, t.day, t.kind] })],
 );
 
+/** 被封禁的 IP：禁止调用 Agent / 创建任务 */
+export const ipBans = pgTable("ip_bans", {
+  ip: text("ip").primaryKey(),
+  reason: text("reason"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
 /** Agent 调用审计日志：IP、输入、工具调用、输出、耗时、用量 */
 export const agentApilog = pgTable(
   "agent_apilog",

@@ -3,6 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
+interface BanRow {
+  ip: string;
+  reason: string | null;
+  createdAt: string;
+}
+
 interface LogRow {
   id: number;
   requestId: string;
@@ -52,6 +58,7 @@ function JsonBlock({ value }: { value: unknown }) {
 
 export default function LogsPage() {
   const [rows, setRows] = useState<LogRow[]>([]);
+  const [bans, setBans] = useState<BanRow[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const [ipInput, setIpInput] = useState("");
@@ -71,10 +78,21 @@ export default function LogsPage() {
       if (applied.ip) params.set("ip", applied.ip);
       if (applied.status) params.set("status", applied.status);
       const res = await fetch(`/api/admin/logs?${params}`);
+      if (res.status === 401) {
+        window.location.href = "/admin/login";
+        return;
+      }
       if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
       const data = await res.json();
       setRows(data.rows ?? []);
       setTotal(data.total ?? 0);
+
+      const banRes = await fetch("/api/admin/bans");
+      if (banRes.status === 401) {
+        window.location.href = "/admin/login";
+        return;
+      }
+      if (banRes.ok) setBans(await banRes.json());
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -91,6 +109,39 @@ export default function LogsPage() {
     setApplied({ ip: ipInput.trim(), status: statusInput });
   }
 
+  async function ban(ip: string) {
+    const reason = window.prompt(`封禁 ${ip} 的原因（可选）`, "手动封禁");
+    if (reason === null) return;
+    const res = await fetch("/api/admin/bans", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ip, reason }),
+    });
+    if (!res.ok) {
+      alert("封禁失败");
+      return;
+    }
+    await load();
+  }
+
+  async function unban(ip: string) {
+    const res = await fetch(`/api/admin/bans?ip=${encodeURIComponent(ip)}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) {
+      alert("解除失败");
+      return;
+    }
+    await load();
+  }
+
+  async function logout() {
+    await fetch("/api/admin/logout", { method: "POST" });
+    window.location.href = "/admin/login";
+  }
+
+  const bannedSet = new Set(bans.map((b) => b.ip));
+
   return (
     <div>
       <div className="mb-5 flex items-center justify-between">
@@ -100,7 +151,17 @@ export default function LogsPage() {
           </Link>
           <h1 className="mt-2 text-2xl font-black tracking-tight">Agent 日志</h1>
         </div>
-        <span className="text-sm text-muted">共 {total} 条</span>
+        <div className="flex items-center gap-3 text-sm text-muted">
+          <span>
+            共 {total} 条 · 封禁 {bans.length} 个 IP
+          </span>
+          <button
+            onClick={logout}
+            className="rounded-full border border-line px-3 py-1.5 text-muted hover:text-fg"
+          >
+            退出登录
+          </button>
+        </div>
       </div>
 
       <div className="mb-4 flex flex-wrap items-end gap-2">
@@ -167,6 +228,23 @@ export default function LogsPage() {
                         suspicious
                       </span>
                     )}
+                    <div className="mt-1">
+                      {bannedSet.has(row.ip) ? (
+                        <button
+                          onClick={() => unban(row.ip)}
+                          className="text-xs text-red-400 hover:underline"
+                        >
+                          解除封禁
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => ban(row.ip)}
+                          className="text-xs text-muted hover:text-red-400"
+                        >
+                          封禁此 IP
+                        </button>
+                      )}
+                    </div>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-xs text-muted">
                     {row.endpoint}

@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 
+import { getAdminSession } from "@/lib/admin-auth";
 import { getDb, schema } from "@/lib/db";
 
 export async function GET(req: Request) {
+  if (!(await getAdminSession())) {
+    return NextResponse.json({ error: "未登录" }, { status: 401 });
+  }
+
   const url = new URL(req.url);
   const limit = Math.min(
     Math.max(Number(url.searchParams.get("limit") ?? 50), 1),
