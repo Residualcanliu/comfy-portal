@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { isOutOfScope } from "@/lib/scope";
 import Spinner from "@/components/Spinner";
 
 type Mode = "generate" | "optimize" | "ask";
@@ -255,6 +256,18 @@ export default function AgentChat({
   async function sendMessage() {
     const text = input.trim();
     if (!text || busy) return;
+
+    if (isOutOfScope(text)) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content:
+            "Map1e AI 只处理图像生成、ComfyUI 和视觉创作相关的问题，暂时不能帮你写代码或生成其他文本。",
+        },
+      ]);
+      return;
+    }
 
     if (mode === "generate" && !keyValid) {
       setMessages((prev) => [

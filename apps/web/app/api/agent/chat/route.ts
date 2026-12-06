@@ -12,6 +12,7 @@ import { validateKey } from "@/lib/generation-key";
 import { isSuspiciousInput } from "@/lib/injection";
 import { isIpBanned } from "@/lib/ip-ban";
 import { checkPrompt } from "@/lib/prompt";
+import { isOutOfScope } from "@/lib/scope";
 import { clientIp, consumeQuota } from "@/lib/quota";
 import { isWorkerOnline, normalizeParams } from "@/lib/task-service";
 import { stripEmoji } from "@/lib/text";
@@ -123,7 +124,7 @@ const TOOLS = [
     function: {
       name: "web_search",
       description:
-        "Search the web via Baidu for current events, news, facts, or information not covered by the local knowledge base. Use this whenever the user asks about the outside world. Do not refuse before searching.",
+        "Search the web via Baidu only for image, ComfyUI, model, or visual-creation information not covered by the local knowledge base. Never use it for general questions, code, news, or other unrelated topics.",
       parameters: {
         type: "object",
         properties: {
@@ -331,6 +332,28 @@ export async function POST(req: Request) {
       systemPromptVersion: SYSTEM_PROMPT_VERSION,
     });
     return NextResponse.json({ error: "此 IP 已被禁止使用" }, { status: 403 });
+  }
+
+  if (isOutOfScope(message)) {
+    await logAgent({
+      requestId,
+      ip,
+      userAgent,
+      endpoint: "/api/agent/chat",
+      input: message,
+      model: "deepseek-chat",
+      status: "rejected",
+      error: "out_of_scope",
+      suspicious,
+      systemPromptVersion: SYSTEM_PROMPT_VERSION,
+    });
+    return NextResponse.json(
+      {
+        error:
+          "Map1e AI 只处理图像生成、ComfyUI 和视觉创作相关的问题，暂时不能帮你写代码或生成其他文本。",
+      },
+      { status: 400 },
+    );
   }
 
   if (checkPrompt(message)) {
